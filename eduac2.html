@@ -1,0 +1,1757 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EDUAC-II シミュレータ</title>
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --panel: #16213e;
+    --panel2: #0f3460;
+    --accent: #e94560;
+    --accent2: #0f8a5f;
+    --text: #e0e0e0;
+    --text-dim: #888;
+    --bit-on: #f5c518;
+    --bit-off: #2a2a4a;
+    --bit-border: #444;
+    --mono: 'Courier New', monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', sans-serif;
+    font-size: 13px;
+    min-height: 100vh;
+  }
+  h1 {
+    text-align: center;
+    padding: 12px;
+    background: var(--panel2);
+    color: var(--bit-on);
+    font-size: 18px;
+    letter-spacing: 2px;
+    border-bottom: 2px solid var(--accent);
+  }
+  .main-layout {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    gap: 10px;
+    padding: 10px;
+    align-items: start;
+  }
+  .left-col { display: flex; flex-direction: column; gap: 10px; }
+  .right-col { display: flex; flex-direction: column; gap: 10px; }
+
+  /* パネル共通 */
+  .panel {
+    background: var(--panel);
+    border: 1px solid #333;
+    border-radius: 6px;
+    padding: 10px;
+  }
+  .panel-title {
+    font-size: 11px;
+    font-weight: bold;
+    color: var(--accent);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid #333;
+  }
+
+  /* レジスタ行 */
+  .reg-row {
+    display: flex;
+    align-items: center;
+    margin-bottom: 6px;
+    gap: 6px;
+  }
+  .reg-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    width: 48px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+  .reg-label.active { color: var(--bit-on); }
+
+  /* ビット列 */
+  .bits {
+    display: flex;
+    gap: 2px;
+    flex-wrap: nowrap;
+  }
+  .bits .sep { width: 6px; }
+  .bit {
+    width: 20px;
+    height: 20px;
+    border: 1px solid var(--bit-border);
+    border-radius: 3px;
+    background: var(--bit-off);
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 11px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    transition: background 0.1s;
+  }
+  .bit.on {
+    background: var(--bit-on);
+    color: #000;
+    border-color: #d4a800;
+    font-weight: bold;
+  }
+  .bit.readonly { cursor: default; }
+  .bit.hi { background: #1e3a5f; }
+  .bit.hi.on { background: #4a9eff; border-color: #2277cc; color: #fff; }
+
+  /* 数値表示 */
+  .reg-vals {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    margin-left: 54px;
+    margin-bottom: 4px;
+    display: flex;
+    gap: 10px;
+  }
+  .reg-vals span { color: #aaa; }
+
+  /* ボタン */
+  .btn-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+  }
+  button {
+    padding: 6px 14px;
+    border: 1px solid #555;
+    border-radius: 4px;
+    background: var(--panel2);
+    color: var(--text);
+    cursor: pointer;
+    font-size: 12px;
+    transition: background 0.15s;
+  }
+  button:hover { background: #1a4080; }
+  button.btn-run { background: #0a5f3a; border-color: var(--accent2); }
+  button.btn-run:hover { background: #0d7a4d; }
+  button.btn-step { background: #3a4a0a; border-color: #8a9a20; }
+  button.btn-step:hover { background: #4d6010; }
+  button.btn-stop { background: #5a1a1a; border-color: var(--accent); }
+  button.btn-stop:hover { background: #7a2020; }
+  button.btn-reset { background: #333; border-color: #666; }
+  button:disabled { opacity: 0.4; cursor: default; }
+
+  /* ログ */
+  #log {
+    background: #0a0a14;
+    border: 1px solid #333;
+    border-radius: 4px;
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 8px;
+    height: 160px;
+    overflow-y: auto;
+    color: #aaffaa;
+  }
+  #log .log-err { color: #ff6666; }
+  #log .log-info { color: #66aaff; }
+  #log .log-warn { color: var(--bit-on); }
+  #log .log-stop { color: #ff9944; font-weight: bold; }
+
+  /* メモリグリッド */
+  .mem-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 3px;
+  }
+  .mem-cell {
+    background: #111;
+    border: 1px solid #2a2a3a;
+    border-radius: 3px;
+    padding: 3px 4px;
+    cursor: pointer;
+    transition: border-color 0.1s;
+  }
+  .mem-cell:hover { border-color: #555; }
+  .mem-cell.active-pc { border-color: #4a9eff !important; background: #0a1a35; }
+  .mem-cell.modified { border-color: #8a5a00; background: #1a1200; }
+  .mem-cell-addr {
+    font-family: var(--mono);
+    font-size: 9px;
+    color: var(--text-dim);
+  }
+  .mem-cell-oct {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: #ccc;
+    font-weight: bold;
+  }
+  .mem-cell-mnem {
+    font-family: var(--mono);
+    font-size: 9px;
+    color: #88aacc;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* メモリ編集モーダル */
+  #mem-modal {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.7);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+  }
+  #mem-modal.open { display: flex; }
+  .modal-box {
+    background: var(--panel);
+    border: 1px solid #555;
+    border-radius: 8px;
+    padding: 20px;
+    min-width: 360px;
+  }
+  .modal-box h3 {
+    color: var(--bit-on);
+    margin-bottom: 12px;
+    font-size: 14px;
+  }
+  .modal-bits-wrap { margin: 10px 0; }
+  .modal-inputs {
+    display: flex;
+    gap: 8px;
+    margin: 10px 0;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .modal-inputs label { font-size: 11px; color: var(--text-dim); }
+  .modal-inputs input {
+    background: #111;
+    border: 1px solid #555;
+    border-radius: 3px;
+    color: var(--text);
+    padding: 4px 6px;
+    font-family: var(--mono);
+    width: 80px;
+  }
+  .modal-inputs input.wide { width: 120px; }
+  .modal-btn-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+    justify-content: flex-end;
+  }
+
+  /* アセンブラ */
+  #asm-area {
+    width: 100%;
+    height: 220px;
+    background: #0a0a14;
+    border: 1px solid #333;
+    border-radius: 4px;
+    color: #ccffcc;
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 8px;
+    resize: vertical;
+  }
+  .asm-help {
+    font-size: 10px;
+    color: var(--text-dim);
+    margin-top: 4px;
+    line-height: 1.6;
+  }
+
+  /* OUTレジスタ文字表示 */
+  .out-char {
+    font-size: 18px;
+    color: var(--bit-on);
+    font-family: var(--mono);
+    margin-left: 10px;
+  }
+
+  /* ステータスバー */
+  #statusbar {
+    background: #111;
+    border-top: 1px solid #333;
+    padding: 4px 12px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    display: flex;
+    gap: 20px;
+  }
+  #statusbar .sb-running { color: #4fd; }
+  #statusbar .sb-stopped { color: var(--accent); }
+
+  /* IR デコード表示 */
+  .ir-decode {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: #88ccff;
+    margin-top: 4px;
+    padding: 4px 6px;
+    background: #0a0a20;
+    border-radius: 3px;
+    min-height: 18px;
+  }
+
+  /* IN/OUT 文字表示 */
+  .io-char-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+  .char-display {
+    background: #0a0a14;
+    border: 1px solid #333;
+    border-radius: 3px;
+    padding: 2px 6px;
+    font-size: 14px;
+    color: var(--bit-on);
+    min-width: 30px;
+    text-align: center;
+  }
+
+  /* タブ */
+  .tab-bar {
+    display: flex;
+    gap: 2px;
+    margin-bottom: 6px;
+  }
+  .tab-btn {
+    padding: 4px 12px;
+    border: 1px solid #333;
+    border-bottom: none;
+    border-radius: 4px 4px 0 0;
+    background: #111;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 11px;
+  }
+  .tab-btn.active {
+    background: var(--panel);
+    color: var(--bit-on);
+    border-color: #555;
+  }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* 符号付き12bit表示 */
+  .signed-label { color: #ff9944; }
+</style>
+</head>
+<body>
+<h1>EDUAC-II シミュレータ</h1>
+
+<div class="main-layout">
+  <!-- 左列：CPU レジスタ + 制御 -->
+  <div class="left-col">
+
+    <!-- CPU レジスタ -->
+    <div class="panel">
+      <div class="panel-title">CPU レジスタ</div>
+
+      <!-- PC -->
+      <div class="reg-row">
+        <div class="reg-label" id="lbl-pc">PC</div>
+        <div class="bits" id="bits-pc"></div>
+      </div>
+      <div class="reg-vals" id="vals-pc"></div>
+
+      <!-- IR -->
+      <div class="reg-row">
+        <div class="reg-label">IR</div>
+        <div class="bits" id="bits-ir"></div>
+      </div>
+      <div class="ir-decode" id="ir-decode">—</div>
+      <div class="reg-vals" id="vals-ir"></div>
+
+      <!-- ACC -->
+      <div class="reg-row">
+        <div class="reg-label">ACC</div>
+        <div class="bits" id="bits-acc"></div>
+      </div>
+      <div class="reg-vals" id="vals-acc"></div>
+
+      <!-- INDEX -->
+      <div class="reg-row">
+        <div class="reg-label">INDEX</div>
+        <div class="bits" id="bits-index"></div>
+      </div>
+      <div class="reg-vals" id="vals-index"></div>
+
+      <!-- ADR -->
+      <div class="reg-row">
+        <div class="reg-label">ADR</div>
+        <div class="bits" id="bits-adr"></div>
+      </div>
+      <div class="reg-vals" id="vals-adr"></div>
+
+      <!-- DR -->
+      <div class="reg-row">
+        <div class="reg-label">DR</div>
+        <div class="bits" id="bits-dr"></div>
+      </div>
+      <div class="reg-vals" id="vals-dr"></div>
+    </div>
+
+    <!-- IN / OUT レジスタ -->
+    <div class="panel">
+      <div class="panel-title">入出力レジスタ</div>
+
+      <div class="reg-row">
+        <div class="reg-label">IN</div>
+        <div class="bits" id="bits-in"></div>
+      </div>
+      <div class="io-char-row">
+        <span>下位6bit文字：</span>
+        <div class="char-display" id="in-char">—</div>
+        <span style="font-size:10px;color:#666">（READ命令でAccへ転送）</span>
+      </div>
+
+      <div style="height:8px;"></div>
+
+      <div class="reg-row">
+        <div class="reg-label">OUT</div>
+        <div class="bits" id="bits-out"></div>
+      </div>
+      <div class="io-char-row">
+        <span>出力文字：</span>
+        <div class="char-display" id="out-char">—</div>
+      </div>
+    </div>
+
+    <!-- 実行制御 -->
+    <div class="panel">
+      <div class="panel-title">実行制御</div>
+      <div class="btn-row">
+        <button class="btn-step" id="btn-step" onclick="stepCPU()">▶ ステップ実行</button>
+        <button class="btn-run"  id="btn-run"  onclick="runCPU()">▶▶ 連続実行</button>
+        <button class="btn-stop" id="btn-stop" onclick="stopCPU()" disabled>■ 停止</button>
+        <button class="btn-reset" onclick="resetCPU()">↺ リセット</button>
+      </div>
+      <div style="margin-top:8px; display:flex; align-items:center; gap:8px;">
+        <label style="font-size:11px;color:var(--text-dim)">実行速度：</label>
+        <input type="range" id="speed" min="50" max="2000" value="500"
+               oninput="updateSpeed(this.value)" style="width:120px">
+        <span id="speed-label" style="font-size:11px;color:#aaa">500ms/step</span>
+      </div>
+    </div>
+
+    <!-- ログ -->
+    <div class="panel">
+      <div class="panel-title">実行ログ
+        <button style="float:right;padding:2px 8px;font-size:10px;" onclick="clearLog()">クリア</button>
+      </div>
+      <div id="log"></div>
+    </div>
+
+  </div>
+
+  <!-- 右列：メモリ + アセンブラ -->
+  <div class="right-col">
+
+    <!-- タブ切り替え -->
+    <div class="tab-bar">
+      <div class="tab-btn active" onclick="showTab('tab-mem', this)">主記憶 (0〜63)</div>
+      <div class="tab-btn" onclick="showTab('tab-asm', this)">アセンブラ入力</div>
+      <div class="tab-btn" onclick="showTab('tab-help', this)">命令一覧</div>
+    </div>
+
+    <!-- メモリタブ -->
+    <div id="tab-mem" class="tab-content active">
+      <div class="panel">
+        <div class="panel-title">
+          主記憶（クリックで編集）
+          <span style="margin-left:16px;font-size:10px;color:#666">凡例: </span>
+          <span style="font-size:10px;color:#4a9eff">■ PC位置</span>
+          <span style="font-size:10px;color:#8a5a00;margin-left:6px">■ 変更済</span>
+          <button style="float:right;padding:2px 8px;font-size:10px;" onclick="clearMemory()">全消去</button>
+        </div>
+        <div class="mem-grid" id="mem-grid"></div>
+      </div>
+    </div>
+
+    <!-- アセンブラタブ -->
+    <div id="tab-asm" class="tab-content">
+      <div class="panel">
+        <div class="panel-title">アセンブラ入力（EDUAL風）</div>
+        <textarea id="asm-area" placeholder="例：
+      L  DATA    ; ACC ← mem[DATA]
+      A  DATA2   ; ACC ← ACC + mem[DATA2]
+      ST RESULT  ; mem[RESULT] → ACC
+      STOP
+DATA  DEC 42
+DATA2 DEC 8
+RESULT RSV 1
+"></textarea>
+        <div class="btn-row" style="margin-top:6px;">
+          <button onclick="assembleAndLoad()" class="btn-run">▶ アセンブルしてロード</button>
+          <button onclick="clearAsm()">クリア</button>
+        </div>
+        <div id="asm-result" style="margin-top:6px; font-family:monospace; font-size:11px; color:#aaa;"></div>
+        <div class="asm-help">
+          <b>書式：</b> [ラベル]  命令  [オペランド]  [;コメント]<br>
+          <b>命令：</b> L ST J A S M D AND OR EOR JZ JP JM JL JZX SETX AX SL SR READ PRNT STOP<br>
+          <b>擬似：</b> DEC（10進）OCT（8進）RSV（N語確保）ADCN（アドレス定数）<br>
+          <b>アドレス形式：</b> 命令語オペランド末尾に <code>/R</code>=相対, <code>/X</code>=インデックス, <code>/I</code>=間接（省略時=直接）
+        </div>
+      </div>
+    </div>
+
+    <!-- 命令一覧タブ -->
+    <div id="tab-help" class="tab-content">
+      <div class="panel">
+        <div class="panel-title">命令一覧</div>
+        <div style="overflow-x:auto;">
+          <table id="instr-table" style="width:100%;border-collapse:collapse;font-size:11px;font-family:monospace;">
+            <thead>
+              <tr style="background:#0f3460;color:#ccc;">
+                <th style="padding:4px 8px;text-align:left;">記号</th>
+                <th style="padding:4px 8px;">8進</th>
+                <th style="padding:4px 8px;">2進(上6bit)</th>
+                <th style="padding:4px 8px;text-align:left;">意味</th>
+              </tr>
+            </thead>
+            <tbody id="instr-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ステータスバー -->
+<div id="statusbar">
+  <span id="sb-state" class="sb-stopped">● STOPPED</span>
+  <span id="sb-cycle">サイクル: 0</span>
+  <span id="sb-pc-val">PC: 0</span>
+  <span id="sb-acc-val">ACC: 0</span>
+</div>
+
+<!-- メモリ編集モーダル -->
+<div id="mem-modal">
+  <div class="modal-box">
+    <h3 id="modal-title">番地 XX の編集</h3>
+    <div class="modal-bits-wrap">
+      <div class="bits" id="modal-bits"></div>
+    </div>
+    <div class="modal-inputs">
+      <label>8進:</label>
+      <input type="text" id="modal-oct" placeholder="000000" maxlength="6"
+             oninput="modalOctInput(this.value)">
+      <label>10進:</label>
+      <input type="text" id="modal-dec" placeholder="0" maxlength="6"
+             oninput="modalDecInput(this.value)">
+      <label>2進:</label>
+      <input type="text" id="modal-bin" placeholder="000000000000" maxlength="12" class="wide"
+             oninput="modalBinInput(this.value)">
+    </div>
+    <div style="font-size:11px;color:#88ccff;margin-top:4px;" id="modal-mnem"></div>
+    <div class="modal-btn-row">
+      <button onclick="modalCancel()">キャンセル</button>
+      <button onclick="modalOk()" class="btn-run">OK</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+//  EDUAC-II シミュレータ  JavaScript エンジン
+// ============================================================
+
+// ---------- 記号コード表 ----------
+const CHAR_TABLE = {
+  0o01: 'H', 0o02: 'P', 0o03: 'X', 0o04: '0', 0o05: '8', 0o06: '+', 0o07: ':',
+  0o10: 'A', 0o11: 'I', 0o12: 'Q', 0o13: 'Y', 0o14: '1', 0o15: '9', 0o16: '−', 0o17: ',',
+  0o20: 'B', 0o21: 'J', 0o22: 'R', 0o23: 'Z', 0o24: '2', 0o27: 'SP',
+  0o25: '*', 0o26: ' ',
+  0o30: 'C', 0o31: 'K', 0o32: 'S', 0o34: '3', 0o35: '/', 0o37: 'CR',
+  0o36: 'CR',
+  0o40: 'D', 0o41: 'L', 0o42: 'T', 0o44: '4', 0o46: '=',
+  0o50: 'E', 0o51: 'M', 0o52: 'U', 0o54: '5', 0o56: '(',
+  0o60: 'F', 0o61: 'N', 0o62: 'V', 0o64: '6', 0o66: ')',
+  0o70: 'G', 0o71: 'O', 0o72: 'W', 0o74: '7'
+};
+
+// 正式な文字コード表（前3bit × 後3bit で 64エントリ）
+// 未定義 = null
+const CHAR_CODE_TABLE = (function() {
+  const t = new Array(64).fill(null);
+  // 前＼後   0     1     2     3     4     5     6     7
+  const rows = [
+  /* 0*/ [null, 'H',  'P',  'X',  '0',  '8',  '+',  ':' ],
+  /* 1*/ ['A',  'I',  'Q',  'Y',  '1',  '9',  '−',  ',' ],
+  /* 2*/ ['B',  'J',  'R',  'Z',  '2',  null, '*',  ' ' ],
+  /* 3*/ ['C',  'K',  'S',  null, '3',  null, '/',  '\n'],
+  /* 4*/ ['D',  'L',  'T',  null, '4',  null, '=',  null],
+  /* 5*/ ['E',  'M',  'U',  null, '5',  null, '(',  null],
+  /* 6*/ ['F',  'N',  'V',  null, '6',  null, ')',  null],
+  /* 7*/ ['G',  'O',  'W',  null, '7',  null, null, null],
+  ];
+  for (let hi = 0; hi < 8; hi++) {
+    for (let lo = 0; lo < 8; lo++) {
+      t[hi * 8 + lo] = rows[hi][lo];
+    }
+  }
+  return t;
+})();
+
+function codeToChar(code6) {
+  const c = CHAR_CODE_TABLE[code6 & 0x3f];
+  return c;
+}
+
+function charDisplayLabel(code6) {
+  const c = codeToChar(code6);
+  if (c === null) return 'ERR';
+  if (c === ' ')  return 'SP';
+  if (c === '\n') return 'CR';
+  return c;
+}
+
+// ---------- CPU 状態 ----------
+const cpu = {
+  pc:    0,
+  ir:    0,
+  acc:   0,
+  index: 0,
+  adr:   0,
+  dr:    0,
+  inReg: 0,
+  outReg:0,
+  mem:   new Array(64).fill(0),
+  halted: false,
+  cycle: 0,
+  prevMem: new Array(64).fill(false)  // 変更フラグ
+};
+
+let runTimer = null;
+let stepDelay = 500;
+
+// ---------- 12bit ユーティリティ ----------
+function mask12(v) { return ((v >>> 0) & 0xFFF); }
+function toSigned12(v) {
+  v = mask12(v);
+  return v >= 2048 ? v - 4096 : v;
+}
+function toSigned6(v) {
+  v = v & 0x3F;
+  return v >= 32 ? v - 64 : v;
+}
+
+// ---------- 実効アドレス計算 ----------
+function calcEA(addrMode, operand) {
+  switch (addrMode) {
+    case 0: // 直接
+      return operand & 0x3F;
+    case 1: // 相対（PC相対、フェッチ後PC基点）
+      return mask12(cpu.pc + toSigned6(operand)) & 0x3F;
+    case 2: // インデキシング
+      return (operand + cpu.index) & 0x3F;
+    case 3: // 間接
+      return cpu.mem[operand & 0x3F] & 0x3F;
+    default:
+      return operand & 0x3F;
+  }
+}
+
+// ---------- 命令デコード ----------
+function decodeIR(ir) {
+  const instrPart = (ir >> 6) & 0x3F;   // 上位6bit
+  const operand   = ir & 0x3F;          // 下位6bit
+  const bit9      = (instrPart >> 3) & 1; // bit9（命令部の第4ビット）
+  const opcode3   = (instrPart >> 3);    // 上位3bit (bit11-9)
+  const detail2   = instrPart & 0x3;    // 下位2bit
+
+  // 上位6bitを8進で
+  const instrOct  = (instrPart >> 3).toString(8).padStart(1,'0')
+                  + '0'
+                  + (instrPart & 7).toString(8);
+  // 上位6bitを直接8進（2桁）
+  const instrOctFull = instrPart.toString(8).padStart(2,'0');
+
+  return { instrPart, operand, bit9, opcode3, detail2, instrOctFull };
+}
+
+// ---------- フェッチ＋実行 ----------
+function stepCPU() {
+  if (cpu.halted) {
+    addLog('STOP状態です。リセットしてください。', 'warn');
+    return;
+  }
+  if (cpu.pc < 0 || cpu.pc > 63) {
+    addLog(`PCが範囲外です: ${cpu.pc}`, 'err');
+    cpu.halted = true;
+    updateUI();
+    return;
+  }
+
+  // フェッチ
+  cpu.ir = cpu.mem[cpu.pc];
+  cpu.adr = cpu.pc;
+  const fetchedPC = cpu.pc;
+  cpu.pc = mask12(cpu.pc + 1) & 0x3F;
+
+  const { instrPart, operand, bit9, instrOctFull } = decodeIR(cpu.ir);
+  cpu.cycle++;
+
+  // 実行
+  let logMsg = '';
+  let logType = 'info';
+  let jumped = false;
+  let halted = false;
+
+  // 入出力・停止（オペランドなし）を先に判定
+  // STOP: 110100 = 52 = 0o64
+  // READ: 101101 = 45 = 0o55
+  // PRNT: 101110 = 46 = 0o56
+  // これらは instrPart で判定
+  if (instrPart === 0o55) {
+    // READ
+    const lo6 = cpu.inReg & 0x3F;
+    cpu.acc = (cpu.acc & 0xFC0) | lo6;
+    cpu.acc = mask12(cpu.acc);
+    logMsg = `READ: IN下位6bit(${lo6.toString(8).padStart(2,'0')}o) → ACC下位6bit`;
+  } else if (instrPart === 0o56) {
+    // PRNT
+    const lo6 = cpu.acc & 0x3F;
+    cpu.outReg = lo6;
+    const ch = codeToChar(lo6);
+    if (ch === null) {
+      logMsg = `PRNT: 未定義文字コード ${lo6.toString(8).padStart(2,'o')} → エラー`;
+      logType = 'err';
+    } else {
+      const disp = ch === ' ' ? 'SP' : ch === '\n' ? 'CR' : ch;
+      logMsg = `PRNT: ACC下位6bit=${lo6.toString(8).padStart(2,'0')}o → OUT '${disp}'`;
+    }
+  } else if (instrPart === 0o64) {
+    // STOP
+    cpu.pc = fetchedPC; // PC は戻す（インクリメントしない）
+    cpu.halted = true;
+    halted = true;
+    logMsg = `STOP @ 番地 ${fetchedPC}`;
+    logType = 'stop';
+  } else {
+    // アドレス系命令 / インデックス命令
+    // bit9=0 → 種類A、bit9=1 → 種類B
+    // bit9 は instrPart の bit3 (0-indexed from bit6)
+    const bit9flag = (instrPart >> 3) & 1;
+
+    if (bit9flag === 0) {
+      // 種類A：アドレス命令
+      const addrMode = instrPart & 0x3;
+      const opcode3h = (instrPart >> 3) & 0x7; // 実際には bit11-9（上3bit）
+      // opcode3h = instrPart >> 3 が上3bit  → but instrPart is 6bit
+      // instrPart = [bit11 bit10 bit9=0 bit8 bit7 bit6]
+      // opcode3h = (instrPart >> 3) & 0x7  → bit11-9 = upper 3bits of 6bit
+      const op = (instrPart >> 3) & 0x7;
+      const ea  = calcEA(addrMode, operand);
+      cpu.adr = ea;
+
+      const addrModeStr = ['直接', '相対', 'インデックス', '間接'][addrMode];
+
+      switch (op) {
+        case 0o1: { // L  001___
+          cpu.dr = cpu.mem[ea];
+          cpu.acc = mask12(cpu.dr);
+          logMsg = `L [${ea}]: mem[${ea}]=${cpu.dr.toString(8).padStart(4,'0')}o → ACC = ${cpu.acc} (${addrModeStr})`;
+          break;
+        }
+        case 0o2: { // ST  010___
+          // JZ/JP/JM/JL/JZX は op=2 でも下位bit違うので先に分岐
+          const sub = instrPart & 0x7;
+          if (sub === 0) {
+            // ST 010000
+            cpu.dr = mask12(cpu.acc);
+            cpu.mem[ea] = cpu.dr;
+            cpu.prevMem[ea] = true;
+            logMsg = `ST [${ea}]: ACC=${cpu.acc} → mem[${ea}] (${addrModeStr})`;
+          } else {
+            // JZ/JP/JM/JL  sub=4,5,6,7
+            const sub2 = instrPart & 0x7;
+            if (sub2 === 0o4) {
+              // JZ
+              if (mask12(cpu.acc) === 0) { cpu.pc = ea; jumped = true; logMsg = `JZ: ACC=0, jump to ${ea}`; }
+              else { logMsg = `JZ: ACC≠0, 継続`; }
+            } else if (sub2 === 0o5) {
+              // JP
+              if (toSigned12(cpu.acc) > 0) { cpu.pc = ea; jumped = true; logMsg = `JP: ACC>0, jump to ${ea}`; }
+              else { logMsg = `JP: ACC≤0, 継続`; }
+            } else if (sub2 === 0o6) {
+              // JM
+              if (toSigned12(cpu.acc) < 0) { cpu.pc = ea; jumped = true; logMsg = `JM: ACC<0, jump to ${ea}`; }
+              else { logMsg = `JM: ACC≥0, 継続`; }
+            } else if (sub2 === 0o7) {
+              // JL
+              cpu.mem[ea] = mask12(cpu.pc);
+              cpu.prevMem[ea] = true;
+              cpu.pc = (ea + 1) & 0x3F;
+              jumped = true;
+              logMsg = `JL: PC=${cpu.pc} → mem[${ea}], jump to ${(ea+1)&0x3F}`;
+            } else {
+              logMsg = `不明命令 instrPart=${instrPart.toString(8)}`; logType='err';
+            }
+          }
+          break;
+        }
+        case 0o3: { // J / JZX  011___
+          const sub3 = instrPart & 0x7;
+          if (sub3 === 0) {
+            // J 011000
+            cpu.pc = ea; jumped = true;
+            logMsg = `J: jump to ${ea} (${addrModeStr})`;
+          } else if (sub3 === 0o4) {
+            // JZX 011100
+            if (mask12(cpu.index) === 0) { cpu.pc = ea; jumped = true; logMsg = `JZX: INDEX=0, jump to ${ea}`; }
+            else { logMsg = `JZX: INDEX≠0, 継続`; }
+          } else if (sub3 === 0o5) {
+            // SETX 011101 → ただし bit9=1 なのでこちらには来ないはず（安全のため）
+            cpu.index = mask12(operand);
+            logMsg = `SETX: ${operand} → INDEX`;
+          } else if (sub3 === 0o6) {
+            // AX 011110
+            cpu.index = mask12(cpu.index + operand);
+            logMsg = `AX: INDEX+${operand} → INDEX=${cpu.index}`;
+          } else if (sub3 === 0o7) {
+            // JZX相対？（未使用）
+            logMsg = `不明命令 instrPart=${instrPart.toString(8)}`; logType='err';
+          } else {
+            logMsg = `不明命令 instrPart=${instrPart.toString(8)}`; logType='err';
+          }
+          break;
+        }
+        case 0o4: { // A / SL  100___
+          const sub4 = instrPart & 0x7;
+          if (sub4 === 0) {
+            // A 100000
+            cpu.dr = cpu.mem[ea];
+            cpu.acc = mask12(cpu.acc + cpu.dr);
+            logMsg = `A [${ea}]: ACC+mem[${ea}](${cpu.dr}) → ACC=${cpu.acc} (${addrModeStr})`;
+          } else if (sub4 === 0o5) {
+            // SL 100101
+            const n = operand & 0x3F;
+            cpu.acc = mask12(cpu.acc << n);
+            logMsg = `SL ${n}: ACC<<${n} → ACC=${cpu.acc}`;
+          } else if (sub4 === 0o6) {
+            // SR 100110
+            const n = operand & 0x3F;
+            cpu.acc = mask12((cpu.acc >>> 0) >>> n);
+            logMsg = `SR ${n}: ACC>>${n} → ACC=${cpu.acc}`;
+          } else {
+            logMsg = `不明命令 instrPart=${instrPart.toString(8)}`; logType='err';
+          }
+          break;
+        }
+        case 0o5: { // S / READ / PRNT  101___
+          // READ/PRNT は instrPart で先に処理済みなのでここは S のみ
+          cpu.dr = cpu.mem[ea];
+          cpu.acc = mask12(cpu.acc - cpu.dr);
+          logMsg = `S [${ea}]: ACC-mem[${ea}](${cpu.dr}) → ACC=${cpu.acc} (${addrModeStr})`;
+          break;
+        }
+        case 0o6: { // M  110___
+          cpu.dr = cpu.mem[ea];
+          const result = toSigned12(cpu.acc) * toSigned12(cpu.dr);
+          cpu.acc = mask12(result);
+          logMsg = `M [${ea}]: ACC×mem[${ea}](${cpu.dr}) → ACC=${cpu.acc} (${addrModeStr})`;
+          break;
+        }
+        case 0o7: { // D  111___
+          cpu.dr = cpu.mem[ea];
+          const divisor = toSigned12(cpu.dr);
+          if (divisor === 0) {
+            logMsg = `D [${ea}]: ゼロ除算エラー！`; logType = 'err';
+          } else {
+            const q = Math.trunc(toSigned12(cpu.acc) / divisor);
+            cpu.acc = mask12(q);
+            logMsg = `D [${ea}]: ACC÷mem[${ea}](${divisor}) → ACC=${cpu.acc} (${addrModeStr})`;
+          }
+          break;
+        }
+        case 0o0: { // AND / OR / EOR  000___  but op3=0 means instrPart < 8
+          // AND=001100(0o14), OR=001101, EOR=001110 → op=(instrPart>>3)&7 = 001 = 1
+          // Actually: instrPart=0o14 → 001100 → (instrPart>>3)=0o1=1 → op=1 = L case
+          // 再チェック: instrPart=0x0C=12 → >>3 = 1 → op=1 → L になる？
+          // AND/OR/EOR は instrPart の上3bit that is bits [5:3] of instrPart
+          // instrPart 6bit: bit5 bit4 bit3 bit2 bit1 bit0
+          // AND=001100 → bits5-3=001 → op=1 (Lと同じ上3bit)
+          // 下位3bitで区別: L=000, AND=100, OR=101, EOR=110
+          // → op=1 の分岐内で sub で分けるべきだった
+          // ここには来ないはずなので fallthrough
+          logMsg = `不明命令 instrPart=${instrPart.toString(8)}`; logType='err';
+          break;
+        }
+        default:
+          logMsg = `不明命令 instrPart=${instrPart.toString(8)}`; logType='err';
+      }
+    } else {
+      // 種類B：インデックス・特殊命令
+      const op6 = instrPart & 0x3F;
+      switch(instrPart) {
+        case 0o35: // SETX
+          cpu.index = mask12(operand);
+          logMsg = `SETX: ${operand} → INDEX=${cpu.index}`;
+          break;
+        case 0o36: // AX
+          cpu.index = mask12(cpu.index + operand);
+          logMsg = `AX: INDEX(${cpu.index - operand & 0xFFF})+${operand} → INDEX=${cpu.index}`;
+          break;
+        case 0o45: // SL
+          cpu.acc = mask12(cpu.acc << (operand & 0x3F));
+          logMsg = `SL ${operand & 0x3F}: → ACC=${cpu.acc}`;
+          break;
+        case 0o46: // SR
+          cpu.acc = mask12((cpu.acc >>> 0) >>> (operand & 0x3F));
+          logMsg = `SR ${operand & 0x3F}: → ACC=${cpu.acc}`;
+          break;
+        default:
+          logMsg = `不明命令B instrPart=${instrPart.toString(8)}`; logType='err';
+      }
+    }
+  }
+
+  addLog(`[${fetchedPC.toString().padStart(2,'0')} c${cpu.cycle}] ${logMsg}`, logType);
+  if (halted) stopRunning();
+  updateUI();
+  updateMemGrid();
+}
+
+// ---------- 命令デコードの正しい振り分け ----------
+// 上記 stepCPU は込み入った構造なので、明確なデコードテーブルで書き直す
+// 実際には instrPart の 6bit をそのまま switch する方が安全
+(function patchStepCPU() {
+  // stepCPU を完全実装で上書き
+  window.stepCPU = function() {
+    if (cpu.halted) {
+      addLog('STOP状態です。リセットしてください。', 'warn');
+      return;
+    }
+    if (cpu.pc < 0 || cpu.pc > 63) {
+      addLog(`PCが範囲外です: ${cpu.pc}`, 'err');
+      cpu.halted = true; updateUI(); return;
+    }
+
+    // フェッチ
+    cpu.ir  = cpu.mem[cpu.pc];
+    cpu.adr = cpu.pc;
+    const fromPC = cpu.pc;
+    cpu.pc  = (cpu.pc + 1) & 0x3F;
+    cpu.cycle++;
+
+    const instrPart = (cpu.ir >> 6) & 0x3F;
+    const operand   = cpu.ir & 0x3F;
+
+    let logMsg = `IR=${toOct4(cpu.ir)}[${fromPC}] `;
+    let logType = 'info';
+
+    // ---- アドレス形式 (種類Aのみ) ----
+    function ea() {
+      const mode = instrPart & 0x3;
+      switch(mode) {
+        case 0: return operand & 0x3F;
+        case 1: return (cpu.pc + toSigned6(operand)) & 0x3F;
+        case 2: return (operand + cpu.index) & 0x3F;
+        case 3: return cpu.mem[operand & 0x3F] & 0x3F;
+      }
+    }
+    const addrModeNames = ['直接','相対','INDEX','間接'];
+    function amStr() { return addrModeNames[instrPart & 0x3]; }
+
+    function readMem(addr) {
+      cpu.adr = addr & 0x3F;
+      cpu.dr  = cpu.mem[cpu.adr];
+      return cpu.dr;
+    }
+    function writeMem(addr, val) {
+      cpu.adr = addr & 0x3F;
+      cpu.dr  = mask12(val);
+      cpu.mem[cpu.adr] = cpu.dr;
+      cpu.prevMem[cpu.adr] = true;
+    }
+
+    switch(instrPart) {
+      // ── L 001000..001011 (op=1, bit9=0) ──
+      case 0o10: case 0o11: case 0o12: case 0o13: {
+        const addr = ea();
+        cpu.acc = mask12(readMem(addr));
+        logMsg += `L [${addr}](${amStr()}): ACC=${cpu.acc}(${toSigned12(cpu.acc)})`;
+        break;
+      }
+      // ── AND 001100 ──
+      case 0o14: {
+        const addr = ea(); cpu.acc = mask12(cpu.acc & readMem(addr));
+        logMsg += `AND [${addr}](${amStr()}): ACC=${toOct4(cpu.acc)}`;
+        break;
+      }
+      // ── OR 001101 ──
+      case 0o15: {
+        const addr = ea(); cpu.acc = mask12(cpu.acc | readMem(addr));
+        logMsg += `OR [${addr}](${amStr()}): ACC=${toOct4(cpu.acc)}`;
+        break;
+      }
+      // ── EOR 001110 ──
+      case 0o16: {
+        const addr = ea(); cpu.acc = mask12(cpu.acc ^ readMem(addr));
+        logMsg += `EOR [${addr}](${amStr()}): ACC=${toOct4(cpu.acc)}`;
+        break;
+      }
+      // ── ST 010000..010011 ──
+      case 0o20: case 0o21: case 0o22: case 0o23: {
+        const addr = ea(); writeMem(addr, cpu.acc);
+        logMsg += `ST [${addr}](${amStr()}): mem=${toOct4(cpu.acc)}`;
+        break;
+      }
+      // ── JZ 010100 ──
+      case 0o24: {
+        const addr = ea();
+        if (mask12(cpu.acc) === 0) { cpu.pc = addr; logMsg += `JZ → ${addr}`; }
+        else { logMsg += `JZ: スキップ`; }
+        break;
+      }
+      // ── JP 010101 ──
+      case 0o25: {
+        const addr = ea();
+        if (toSigned12(cpu.acc) > 0) { cpu.pc = addr; logMsg += `JP → ${addr}`; }
+        else { logMsg += `JP: スキップ`; }
+        break;
+      }
+      // ── JM 010110 ──
+      case 0o26: {
+        const addr = ea();
+        if (toSigned12(cpu.acc) < 0) { cpu.pc = addr; logMsg += `JM → ${addr}`; }
+        else { logMsg += `JM: スキップ`; }
+        break;
+      }
+      // ── JL 010111 ──
+      case 0o27: {
+        const addr = ea();
+        writeMem(addr, cpu.pc);
+        cpu.pc = (addr + 1) & 0x3F;
+        logMsg += `JL: ret-addr=${cpu.pc-1} → mem[${addr}], jump → ${cpu.pc}`;
+        break;
+      }
+      // ── J 011000..011011 ──
+      case 0o30: case 0o31: case 0o32: case 0o33: {
+        const addr = ea(); cpu.pc = addr;
+        logMsg += `J → ${addr} (${amStr()})`;
+        break;
+      }
+      // ── JZX 011100 ──
+      case 0o34: {
+        const addr = ea();
+        if (mask12(cpu.index) === 0) { cpu.pc = addr; logMsg += `JZX → ${addr}`; }
+        else { logMsg += `JZX: スキップ(INDEX=${cpu.index})`; }
+        break;
+      }
+      // ── SETX 011101 ──
+      case 0o35: {
+        cpu.index = mask12(operand);
+        logMsg += `SETX: INDEX=${cpu.index}`;
+        break;
+      }
+      // ── AX 011110 ──
+      case 0o36: {
+        cpu.index = mask12(cpu.index + operand);
+        logMsg += `AX: INDEX+=${operand} → INDEX=${cpu.index}`;
+        break;
+      }
+      // ── A 100000..100011 ──
+      case 0o40: case 0o41: case 0o42: case 0o43: {
+        const addr = ea(); const v = readMem(addr);
+        cpu.acc = mask12(cpu.acc + v);
+        logMsg += `A [${addr}](${amStr()}): +${toSigned12(v)} → ACC=${toSigned12(cpu.acc)}`;
+        break;
+      }
+      // ── SL 100101 ──
+      case 0o45: {
+        const n = operand & 0xF;
+        cpu.acc = mask12(cpu.acc << n);
+        logMsg += `SL ${n}: ACC=${toOct4(cpu.acc)}`;
+        break;
+      }
+      // ── SR 100110 ──
+      case 0o46: {
+        const n = operand & 0xF;
+        cpu.acc = mask12((cpu.acc >>> 0) >>> n);
+        logMsg += `SR ${n}: ACC=${toOct4(cpu.acc)}`;
+        break;
+      }
+      // ── S 101000..101011 ──
+      case 0o50: case 0o51: case 0o52: case 0o53: {
+        const addr = ea(); const v = readMem(addr);
+        cpu.acc = mask12(cpu.acc - v);
+        logMsg += `S [${addr}](${amStr()}): -${toSigned12(v)} → ACC=${toSigned12(cpu.acc)}`;
+        break;
+      }
+      // ── READ 101101 ──
+      case 0o55: {
+        const lo6 = cpu.inReg & 0x3F;
+        cpu.acc = (mask12(cpu.acc) & 0xFC0) | lo6;
+        logMsg += `READ: IN下位6bit=${lo6.toString(8).padStart(2,'0')}o → ACC下位6bit`;
+        break;
+      }
+      // ── PRNT 101110 ──
+      case 0o56: {
+        const lo6 = cpu.acc & 0x3F;
+        cpu.outReg = lo6;
+        const ch = codeToChar(lo6);
+        if (ch === null) {
+          logMsg += `PRNT: エラー（未定義コード ${lo6.toString(8).padStart(2,'0')}o）`; logType='err';
+        } else {
+          const disp = ch === ' ' ? 'SP' : ch === '\n' ? 'CR' : ch;
+          logMsg += `PRNT: '${disp}' (${lo6.toString(8).padStart(2,'0')}o)`;
+        }
+        break;
+      }
+      // ── M 110000..110011 ──
+      case 0o60: case 0o61: case 0o62: case 0o63: {
+        const addr = ea(); const v = readMem(addr);
+        const r = toSigned12(cpu.acc) * toSigned12(v);
+        cpu.acc = mask12(r);
+        logMsg += `M [${addr}](${amStr()}): ×${toSigned12(v)} → ACC=${toSigned12(cpu.acc)}`;
+        break;
+      }
+      // ── STOP 110100 ──
+      case 0o64: {
+        cpu.pc = fromPC;
+        cpu.halted = true;
+        logMsg += `STOP`;
+        logType = 'stop';
+        break;
+      }
+      // ── D 111000..111011 ──
+      case 0o70: case 0o71: case 0o72: case 0o73: {
+        const addr = ea(); const v = readMem(addr);
+        const dv = toSigned12(v);
+        if (dv === 0) { logMsg += `D: ゼロ除算!`; logType='err'; }
+        else {
+          const q = Math.trunc(toSigned12(cpu.acc) / dv);
+          cpu.acc = mask12(q);
+          logMsg += `D [${addr}](${amStr()}): ÷${dv} → ACC=${toSigned12(cpu.acc)}`;
+        }
+        break;
+      }
+      default:
+        logMsg += `不明命令 ${instrPart.toString(8)}o`; logType='err';
+    }
+
+    addLog(`[${String(fromPC).padStart(2,'0')} #${cpu.cycle}] ${logMsg}`, logType);
+    if (cpu.halted) stopRunning();
+    updateUI();
+    updateMemGrid();
+  };
+})();
+
+// ---------- 連続実行 ----------
+function runCPU() {
+  if (cpu.halted) { addLog('STOP状態。リセットしてください。','warn'); return; }
+  document.getElementById('btn-run').disabled = true;
+  document.getElementById('btn-step').disabled = true;
+  document.getElementById('btn-stop').disabled = false;
+  runTimer = setInterval(() => {
+    stepCPU();
+    if (cpu.halted) stopRunning();
+  }, stepDelay);
+}
+
+function stopRunning() {
+  if (runTimer) { clearInterval(runTimer); runTimer = null; }
+  document.getElementById('btn-run').disabled = false;
+  document.getElementById('btn-step').disabled = false;
+  document.getElementById('btn-stop').disabled = true;
+}
+
+function stopCPU() { stopRunning(); addLog('手動停止','warn'); }
+
+function resetCPU() {
+  stopRunning();
+  cpu.pc = 0; cpu.ir = 0; cpu.acc = 0; cpu.index = 0;
+  cpu.adr = 0; cpu.dr = 0;
+  // メモリはリセットしない（維持）
+  cpu.halted = false; cpu.cycle = 0;
+  cpu.prevMem.fill(false);
+  addLog('リセット（メモリ内容は保持）', 'info');
+  updateUI(); updateMemGrid();
+}
+
+function updateSpeed(v) {
+  stepDelay = parseInt(v);
+  document.getElementById('speed-label').textContent = `${v}ms/step`;
+  if (runTimer) {
+    clearInterval(runTimer);
+    runTimer = setInterval(() => { stepCPU(); if (cpu.halted) stopRunning(); }, stepDelay);
+  }
+}
+
+// ---------- UI描画 ----------
+const REGS = ['pc','ir','acc','index','adr','dr','in','out'];
+const REG_EDITABLE = { pc:true, ir:true, acc:true, index:true, adr:true, dr:true, in:true, out:false };
+
+function createBitRow(id, editable, bits12, highlightSplit) {
+  const container = document.getElementById('bits-' + id);
+  if (!container) return;
+  container.innerHTML = '';
+  const val = valOf(id);
+
+  for (let i = 11; i >= 0; i--) {
+    if (highlightSplit && i === 5) {
+      const sep = document.createElement('div');
+      sep.className = 'sep';
+      container.appendChild(sep);
+    }
+    const bit = document.createElement('div');
+    const bitVal = (val >> i) & 1;
+    bit.className = 'bit' + (bitVal ? ' on' : '') +
+                    (editable ? '' : ' readonly') +
+                    (highlightSplit && i >= 6 ? ' hi' : '');
+    bit.textContent = bitVal;
+    if (editable) {
+      bit.addEventListener('click', () => toggleBit(id, i));
+    }
+    container.appendChild(bit);
+  }
+}
+
+function valOf(id) {
+  switch(id) {
+    case 'pc':    return cpu.pc;
+    case 'ir':    return cpu.ir;
+    case 'acc':   return cpu.acc;
+    case 'index': return cpu.index;
+    case 'adr':   return cpu.adr;
+    case 'dr':    return cpu.dr;
+    case 'in':    return cpu.inReg;
+    case 'out':   return cpu.outReg;
+  }
+}
+
+function setVal(id, v) {
+  v = mask12(v);
+  switch(id) {
+    case 'pc':    cpu.pc    = v & 0x3F; break;
+    case 'ir':    cpu.ir    = v; break;
+    case 'acc':   cpu.acc   = v; break;
+    case 'index': cpu.index = v; break;
+    case 'adr':   cpu.adr   = v; break;
+    case 'dr':    cpu.dr    = v; break;
+    case 'in':    cpu.inReg = v; break;
+    case 'out':   cpu.outReg= v; break;
+  }
+}
+
+function toggleBit(id, bit) {
+  const v = valOf(id);
+  setVal(id, v ^ (1 << bit));
+  updateUI();
+}
+
+function toOct4(v) { return (mask12(v)).toString(8).padStart(4,'0'); }
+function toBin12(v) { return (mask12(v)).toString(2).padStart(12,'0'); }
+function toHex3(v)  { return (mask12(v)).toString(16).padStart(3,'0').toUpperCase(); }
+
+function updateRegDisplay(id) {
+  const isIR = (id === 'ir');
+  const isEditable = REG_EDITABLE[id] !== false;
+  createBitRow(id, isEditable, 12, isIR);
+
+  const valsEl = document.getElementById('vals-' + id);
+  if (valsEl) {
+    const v = valOf(id);
+    const signed = toSigned12(v);
+    valsEl.innerHTML =
+      `<span>2進: ${toBin12(v)}</span>` +
+      `<span>8進: ${toOct4(v)}</span>` +
+      `<span>16進: ${toHex3(v)}</span>` +
+      `<span class="signed-label">符号付10進: ${signed}</span>`;
+  }
+}
+
+function decodeIRString(ir) {
+  const instrPart = (ir >> 6) & 0x3F;
+  const operand   = ir & 0x3F;
+  const mnem = instrPartToMnem(instrPart);
+  const addrMode = ['直接','PC相対','INDEX','間接'][instrPart & 3];
+  const bit9 = (instrPart >> 3) & 1;
+  let info = `${mnem}`;
+  if (mnem !== '?' && mnem !== 'STOP' && mnem !== 'READ' && mnem !== 'PRNT') {
+    if (bit9 === 0) {
+      info += `  オペランド:${operand.toString(8).padStart(2,'0')}o  [${addrMode}]`;
+    } else {
+      info += `  N:${operand}`;
+    }
+  }
+  return info;
+}
+
+const INSTR_MAP = {
+  0o10:'L',  0o11:'L/R',0o12:'L/X',0o13:'L/I',
+  0o14:'AND',0o15:'OR', 0o16:'EOR',
+  0o20:'ST', 0o21:'ST/R',0o22:'ST/X',0o23:'ST/I',
+  0o24:'JZ', 0o25:'JP', 0o26:'JM', 0o27:'JL',
+  0o30:'J',  0o31:'J/R',0o32:'J/X',0o33:'J/I',
+  0o34:'JZX',0o35:'SETX',0o36:'AX',
+  0o40:'A',  0o41:'A/R',0o42:'A/X',0o43:'A/I',
+  0o45:'SL', 0o46:'SR',
+  0o50:'S',  0o51:'S/R',0o52:'S/X',0o53:'S/I',
+  0o55:'READ',0o56:'PRNT',
+  0o60:'M',  0o61:'M/R',0o62:'M/X',0o63:'M/I',
+  0o64:'STOP',
+  0o70:'D',  0o71:'D/R',0o72:'D/X',0o73:'D/I',
+};
+
+function instrPartToMnem(instrPart) {
+  return INSTR_MAP[instrPart] || '?';
+}
+
+function updateUI() {
+  // レジスタすべて再描画
+  ['pc','ir','acc','index','adr','dr'].forEach(id => updateRegDisplay(id));
+  updateRegDisplay('in');
+  updateRegDisplay('out');
+
+  // PCラベルを強調
+  document.getElementById('lbl-pc').classList.toggle('active', !cpu.halted);
+
+  // IRデコード
+  document.getElementById('ir-decode').textContent = decodeIRString(cpu.ir);
+
+  // IN文字
+  const inCode = cpu.inReg & 0x3F;
+  document.getElementById('in-char').textContent = charDisplayLabel(inCode);
+
+  // OUT文字
+  const outCode = cpu.outReg & 0x3F;
+  const outCh = codeToChar(outCode);
+  document.getElementById('out-char').textContent =
+    (outCode === 0 && cpu.outReg === 0) ? '—' : charDisplayLabel(outCode);
+
+  // ステータスバー
+  const state = cpu.halted ? '● STOPPED' : (runTimer ? '● RUNNING' : '● READY');
+  const stateEl = document.getElementById('sb-state');
+  stateEl.textContent = state;
+  stateEl.className = cpu.halted ? 'sb-stopped' : (runTimer ? 'sb-running' : '');
+  document.getElementById('sb-cycle').textContent = `サイクル: ${cpu.cycle}`;
+  document.getElementById('sb-pc-val').textContent = `PC: ${cpu.pc}`;
+  document.getElementById('sb-acc-val').textContent = `ACC: ${toSigned12(cpu.acc)} (${toOct4(cpu.acc)}o)`;
+}
+
+// ---------- メモリグリッド ----------
+function buildMemGrid() {
+  const grid = document.getElementById('mem-grid');
+  grid.innerHTML = '';
+  for (let i = 0; i < 64; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'mem-cell';
+    cell.id = `mc-${i}`;
+    cell.title = `番地 ${i}`;
+    cell.onclick = () => openMemModal(i);
+    cell.innerHTML = `
+      <div class="mem-cell-addr">${i.toString().padStart(2,'0')} (${i.toString(8).padStart(2,'0')}o)</div>
+      <div class="mem-cell-oct" id="mco-${i}">0000</div>
+      <div class="mem-cell-mnem" id="mcm-${i}">—</div>
+    `;
+    grid.appendChild(cell);
+  }
+  updateMemGrid();
+}
+
+function updateMemGrid() {
+  for (let i = 0; i < 64; i++) {
+    const v = cpu.mem[i];
+    const cell = document.getElementById(`mc-${i}`);
+    if (!cell) continue;
+    document.getElementById(`mco-${i}`).textContent = toOct4(v);
+    document.getElementById(`mcm-${i}`).textContent = instrPartToMnem((v >> 6) & 0x3F) + (v ? '' : '');
+    cell.classList.toggle('active-pc', i === cpu.pc);
+    cell.classList.toggle('modified', cpu.prevMem[i]);
+  }
+}
+
+function clearMemory() {
+  if (!confirm('主記憶を全消去しますか？')) return;
+  cpu.mem.fill(0);
+  cpu.prevMem.fill(false);
+  updateMemGrid();
+  addLog('主記憶をクリアしました', 'info');
+}
+
+// ---------- メモリ編集モーダル ----------
+let modalAddr = -1;
+let modalVal  = 0;
+
+function openMemModal(addr) {
+  modalAddr = addr;
+  modalVal  = cpu.mem[addr];
+  document.getElementById('modal-title').textContent = `番地 ${addr} (${addr.toString(8).padStart(2,'0')}o) の編集`;
+  updateModalBits();
+  document.getElementById('mem-modal').classList.add('open');
+}
+
+function updateModalBits() {
+  const container = document.getElementById('modal-bits');
+  container.innerHTML = '';
+  // セパレータ（命令部/オペランド部）
+  for (let i = 11; i >= 0; i--) {
+    if (i === 5) {
+      const sep = document.createElement('div'); sep.className = 'sep'; container.appendChild(sep);
+    }
+    const b = document.createElement('div');
+    const bv = (modalVal >> i) & 1;
+    b.className = 'bit' + (bv ? ' on' : '') + (i >= 6 ? ' hi' : '');
+    b.textContent = bv;
+    b.onclick = () => { modalVal ^= (1 << i); updateModalBits(); syncModalInputs(); };
+    container.appendChild(b);
+  }
+  syncModalInputs();
+  document.getElementById('modal-mnem').textContent =
+    '命令: ' + decodeIRString(modalVal);
+}
+
+function syncModalInputs() {
+  document.getElementById('modal-oct').value = toOct4(modalVal);
+  document.getElementById('modal-dec').value = mask12(modalVal).toString();
+  document.getElementById('modal-bin').value = toBin12(modalVal);
+  document.getElementById('modal-mnem').textContent = '命令: ' + decodeIRString(modalVal);
+}
+
+function modalOctInput(v) {
+  const n = parseInt(v, 8);
+  if (!isNaN(n)) { modalVal = mask12(n); updateModalBits(); }
+}
+function modalDecInput(v) {
+  const n = parseInt(v, 10);
+  if (!isNaN(n)) { modalVal = mask12(n); updateModalBits(); }
+}
+function modalBinInput(v) {
+  const n = parseInt(v.replace(/[^01]/g,''), 2);
+  if (!isNaN(n)) { modalVal = mask12(n); updateModalBits(); }
+}
+
+function modalOk() {
+  cpu.mem[modalAddr] = mask12(modalVal);
+  cpu.prevMem[modalAddr] = true;
+  document.getElementById('mem-modal').classList.remove('open');
+  updateMemGrid();
+  addLog(`メモリ[${modalAddr}] ← ${toOct4(modalVal)}o (${mask12(modalVal)})`, 'info');
+}
+function modalCancel() {
+  document.getElementById('mem-modal').classList.remove('open');
+}
+
+// ---------- ログ ----------
+const MAX_LOG = 200;
+function addLog(msg, type) {
+  const log = document.getElementById('log');
+  const line = document.createElement('div');
+  const ts = String(cpu.cycle).padStart(4,'0');
+  line.className = type === 'err' ? 'log-err' :
+                   type === 'warn' ? 'log-warn' :
+                   type === 'stop' ? 'log-stop' : 'log-info';
+  line.textContent = msg;
+  log.appendChild(line);
+  // 上限
+  while (log.children.length > MAX_LOG) log.removeChild(log.firstChild);
+  log.scrollTop = log.scrollHeight;
+}
+function clearLog() { document.getElementById('log').innerHTML = ''; }
+
+// ---------- タブ切り替え ----------
+function showTab(id, btn) {
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+
+// ---------- アセンブラ ----------
+function clearAsm() {
+  document.getElementById('asm-area').value = '';
+  document.getElementById('asm-result').innerHTML = '';
+}
+
+function assembleAndLoad() {
+  const src = document.getElementById('asm-area').value;
+  const result = assemble(src);
+  const resEl = document.getElementById('asm-result');
+  if (result.errors.length > 0) {
+    resEl.innerHTML = '<span style="color:#f66">エラー:<br>' +
+      result.errors.map(e => `  行${e.line}: ${e.msg}`).join('<br>') + '</span>';
+    return;
+  }
+  // メモリへロード
+  cpu.mem.fill(0);
+  cpu.prevMem.fill(false);
+  for (const [addr, val] of Object.entries(result.mem)) {
+    cpu.mem[parseInt(addr)] = val;
+    cpu.prevMem[parseInt(addr)] = true;
+  }
+  // PC を 開始番地に
+  cpu.pc = result.startAddr || 0;
+  cpu.halted = false; cpu.cycle = 0;
+  cpu.ir = 0; cpu.acc = 0; cpu.index = 0; cpu.adr = 0; cpu.dr = 0;
+
+  let listing = result.listing.map(l => `  ${l}`).join('\n');
+  resEl.innerHTML = `<span style="color:#6f6">アセンブル成功！ ${Object.keys(result.mem).length}語を番地0〜にロード。PC=${cpu.pc}</span><pre style="margin-top:6px;color:#aaa;font-size:10px;">${listing}</pre>`;
+
+  updateUI(); updateMemGrid();
+  addLog(`アセンブル・ロード完了 (${Object.keys(result.mem).length}語)`, 'info');
+}
+
+// ---------- アセンブラ実装 ----------
+function assemble(src) {
+  const lines = src.split('\n');
+  const errors = [];
+  const symtab = {};
+  const words = []; // {addr, val} or {addr, reloc: labelName}
+  let addr = 0;
+  const listing = [];
+
+  // ニーモニック → 命令部（instrPart）マップ（アドレス形式なし基本コード）
+  const MNEM_BASE = {
+    'L':0o10, 'ST':0o20, 'J':0o30, 'A':0o40, 'S':0o50, 'M':0o60, 'D':0o70,
+    'AND':0o14,'OR':0o15,'EOR':0o16,
+    'JZ':0o24,'JP':0o25,'JM':0o26,'JL':0o27,
+    'JZX':0o34,'SETX':0o35,'AX':0o36,
+    'SL':0o45,'SR':0o46,
+    'READ':0o55,'PRNT':0o56,'STOP':0o64
+  };
+  // アドレス形式オフセット（/R=+1, /X=+2, /I=+3、直接=+0）
+  // 種類B（SETX AX SL SR）はアドレス形式なし
+  const NO_ADDR = new Set(['SETX','AX','SL','SR','READ','PRNT','STOP']);
+  const TYPE_B  = new Set(['SETX','AX','SL','SR']);
+
+  // パス1：ラベル収集
+  for (let li = 0; li < lines.length; li++) {
+    let line = lines[li].replace(/;.*$/, '').trim();
+    if (!line) continue;
+    const m = line.match(/^([A-Za-z_][A-Za-z0-9_]*)\s+(.*)/);
+    let label = null, rest = line;
+    if (m && MNEM_BASE[m[1].toUpperCase()] === undefined &&
+        !['DEC','OCT','RSV','ADCN'].includes(m[1].toUpperCase())) {
+      label = m[1].toUpperCase();
+      rest  = m[2];
+    }
+    if (label) symtab[label] = addr;
+
+    const parts = rest.trim().split(/\s+/);
+    const op = parts[0] ? parts[0].toUpperCase() : '';
+    if (!op) continue;
+
+    if (op === 'RSV') {
+      const n = parseInt(parts[1]);
+      if (isNaN(n) || n < 0) { errors.push({line:li+1, msg:`RSV: 不正な値 '${parts[1]}'`}); }
+      else addr += n;
+    } else if (['DEC','OCT','ADCN'].includes(op)) {
+      addr++;
+    } else if (MNEM_BASE[op] !== undefined) {
+      addr++;
+    } else {
+      errors.push({line:li+1, msg:`不明な命令 '${op}'`});
+    }
+  }
+
+  if (errors.length > 0) return { errors, mem:{}, listing:[], startAddr:0 };
+
+  // パス2：コード生成
+  addr = 0;
+  let startAddr = 0;
+  for (let li = 0; li < lines.length; li++) {
+    let line = lines[li].replace(/;.*$/, '').trim();
+    if (!line) continue;
+    const m = line.match(/^([A-Za-z_][A-Za-z0-9_]*)\s+(.*)/);
+    let label = null, rest = line;
+    if (m && MNEM_BASE[m[1].toUpperCase()] === undefined &&
+        !['DEC','OCT','RSV','ADCN'].includes(m[1].toUpperCase())) {
+      label = m[1].toUpperCase();
+      rest  = m[2];
+    }
+
+    const parts = rest.trim().split(/\s+/);
+    // アドレス形式指定（/R /X /I）
+    let mnemRaw = parts[0] ? parts[0].toUpperCase() : '';
+    let addrModeSuffix = '';
+    if (mnemRaw.endsWith('/R')) { addrModeSuffix = 'R'; mnemRaw = mnemRaw.slice(0,-2); }
+    else if (mnemRaw.endsWith('/X')) { addrModeSuffix = 'X'; mnemRaw = mnemRaw.slice(0,-2); }
+    else if (mnemRaw.endsWith('/I')) { addrModeSuffix = 'I'; mnemRaw = mnemRaw.slice(0,-2); }
+    const mnem = mnemRaw;
+
+    if (!mnem) continue;
+
+    if (mnem === 'RSV') {
+      const n = parseInt(parts[1]);
+      for (let k = 0; k < n; k++) {
+        words.push({addr: addr+k, val: 0});
+        listing.push(`${(addr+k).toString().padStart(2,'0')} (${(addr+k).toString(8).padStart(2,'0')}o): 0000o  RSV`);
+      }
+      addr += n; continue;
+    }
+    if (mnem === 'DEC') {
+      const n = parseInt(parts[1], 10);
+      const v = isNaN(n) ? 0 : mask12(n);
+      words.push({addr, val: v});
+      listing.push(`${addr.toString().padStart(2,'0')} (${addr.toString(8).padStart(2,'0')}o): ${toOct4(v)}o  DEC ${parts[1]}`);
+      addr++; continue;
+    }
+    if (mnem === 'OCT') {
+      const n = parseInt(parts[1], 8);
+      const v = isNaN(n) ? 0 : mask12(n);
+      words.push({addr, val: v});
+      listing.push(`${addr.toString().padStart(2,'0')} (${addr.toString(8).padStart(2,'0')}o): ${toOct4(v)}o  OCT ${parts[1]}`);
+      addr++; continue;
+    }
+    if (mnem === 'ADCN') {
+      const target = parts[1] ? parts[1].toUpperCase() : '';
+      if (symtab[target] === undefined) {
+        errors.push({line:li+1, msg:`未定義ラベル '${parts[1]}'`}); continue;
+      }
+      const v = mask12(symtab[target]);
+      words.push({addr, val: v});
+      listing.push(`${addr.toString().padStart(2,'0')} (${addr.toString(8).padStart(2,'0')}o): ${toOct4(v)}o  ADCN ${parts[1]}->${symtab[target]}`);
+      addr++; continue;
+    }
+
+    // 通常命令
+    const base = MNEM_BASE[mnem];
+    if (base === undefined) {
+      errors.push({line:li+1, msg:`不明な命令 '${mnem}'`}); continue;
+    }
+
+    // アドレス形式オフセット
+    let amOff = 0;
+    if (!NO_ADDR.has(mnem)) {
+      if      (addrModeSuffix === 'R') amOff = 1;
+      else if (addrModeSuffix === 'X') amOff = 2;
+      else if (addrModeSuffix === 'I') amOff = 3;
+    }
+
+    // instrPart
+    const instrPart = (base + amOff) & 0x3F;
+
+    // オペランド
+    let operand = 0;
+    const opStr = parts[1] || '';
+    if (mnem === 'READ' || mnem === 'PRNT' || mnem === 'STOP') {
+      operand = 0;
+    } else if (opStr) {
+      const upperOp = opStr.toUpperCase();
+      if (symtab[upperOp] !== undefined) {
+        if (addrModeSuffix === 'R') {
+          // 相対アドレス：ラベルアドレス − (現在addr+1)
+          const rel = symtab[upperOp] - (addr + 1);
+          operand = rel & 0x3F;
+        } else {
+          operand = symtab[upperOp] & 0x3F;
+        }
+      } else {
+        const n = opStr.endsWith('o') || opStr.endsWith('O')
+          ? parseInt(opStr.slice(0,-1), 8)
+          : parseInt(opStr, 10);
+        // 負数は6bitの2の補数に変換
+        operand = isNaN(n) ? 0 : (n & 0x3F);
+      }
+    }
+
+    const word = mask12((instrPart << 6) | operand);
+    words.push({addr, val: word});
+    listing.push(`${addr.toString().padStart(2,'0')} (${addr.toString(8).padStart(2,'0')}o): ${toOct4(word)}o  ${label||'     '} ${mnem} ${opStr}${addrModeSuffix?'/'+addrModeSuffix:''}`);
+    if (li === 0 || addr === 0) startAddr = addr;
+    addr++;
+  }
+
+  const mem = {};
+  for (const w of words) {
+    if (w.addr >= 0 && w.addr < 64) mem[w.addr] = w.val;
+  }
+
+  return { errors, mem, listing, startAddr: words.length ? words[0].addr : 0 };
+}
+
+// ---------- 命令一覧テーブル ----------
+function buildInstrTable() {
+  const tbody = document.getElementById('instr-tbody');
+  const data = [
+    ['L','10','001000','(EA) → ACC'],
+    ['ST','20','010000','ACC → mem[EA]'],
+    ['J','30','011000','EA → PC'],
+    ['A','40','100000','ACC + (EA) → ACC'],
+    ['S','50','101000','ACC − (EA) → ACC'],
+    ['M','60','110000','ACC × (EA) → ACC'],
+    ['D','70','111000','ACC ÷ (EA) → ACC（商）'],
+    ['AND','14','001100','ACC AND (EA) → ACC'],
+    ['OR','15','001101','ACC OR (EA) → ACC'],
+    ['EOR','16','001110','ACC EOR (EA) → ACC'],
+    ['JZ','24','010100','ACC=0 なら EA→PC'],
+    ['JP','25','010101','ACC>0 なら EA→PC'],
+    ['JM','26','010110','ACC<0 なら EA→PC'],
+    ['JL','27','010111','PC→mem[EA], EA+1→PC（サブルーチン）'],
+    ['JZX','34','011100','INDEX=0 なら EA→PC'],
+    ['SETX','35','011101','N → INDEX'],
+    ['AX','36','011110','INDEX + N → INDEX'],
+    ['SL','45','100101','ACC << N → ACC'],
+    ['SR','46','100110','ACC >> N → ACC'],
+    ['READ','55','101101','IN下位6bit → ACC下位6bit'],
+    ['PRNT','56','101110','ACC下位6bit → OUT（記号出力）'],
+    ['STOP','64','110100','停止'],
+    ['—','—','—','アドレス形式: 直接(+0) PC相対(+1) INDEX(+2) 間接(+3)'],
+  ];
+  for (const [sym,oct,bin,desc] of data) {
+    const tr = document.createElement('tr');
+    tr.style.borderTop = '1px solid #223';
+    tr.innerHTML = `<td style="padding:3px 8px;font-weight:bold;color:#ffd">${sym}</td>
+                    <td style="padding:3px 8px;text-align:center;color:#adf">${oct}</td>
+                    <td style="padding:3px 8px;text-align:center;color:#daf">${bin}</td>
+                    <td style="padding:3px 8px;color:#ccc">${desc}</td>`;
+    tbody.appendChild(tr);
+  }
+}
+
+// ---------- 初期化 ----------
+window.onload = () => {
+  buildMemGrid();
+  updateUI();
+  buildInstrTable();
+  addLog('EDUAC-II シミュレータ 起動。', 'info');
+
+  // デモプログラムをプリセット
+  const demoAsm = `; デモ：1から10までの和を計算（結果はSUMに格納）
+; カウンタ(CNT)を10から1ずつ減らしながら SUM += CNT
+      L    CNT     ; ACC = CNT（= 10）
+      JZ   DONE    ; CNT=0 なら終了
+LOOP  L    SUM     ; ACC = SUM
+      A    CNT     ; ACC = SUM + CNT
+      ST   SUM     ; SUM = ACC
+      L    CNT     ; ACC = CNT
+      S    ONE     ; ACC = CNT - 1
+      ST   CNT     ; CNT = ACC
+      JZ   DONE    ; CNT=0 なら終了
+      J    LOOP    ; 繰り返し
+DONE  STOP
+SUM   DEC  0       ; 合計（初期値 0）
+CNT   DEC  10      ; カウンタ（初期値 10）
+ONE   DEC  1       ; 定数 1
+`;
+  document.getElementById('asm-area').value = demoAsm;
+};
+</script>
+</body>
+</html>

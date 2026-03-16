@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EDUAC-II シミュレータ</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Kosugi+Maru&display=swap');
+
+  :root {
+    --bg:       #f0f2f4;
+    --panel:    #ffffff;
+    --border:   #c8d0d8;
+    --accent:   #0077cc;
+    --accent2:  #6633cc;
+    --warn:     #dd5500;
+    --error:    #cc1133;
+    --dim:      #b0bcc8;
+    --text:     #1a2430;
+    --text-dim: #6080a0;
+    --bit0:     #e8edf2;
+    --bit1:     #cce4ff;
+    --bit1-fg:  #0077cc;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    padding: 12px;
+    min-width: 900px;   /* スクロールさせる最小幅 */
+  }
+
+  h1 {
+    font-size: 1rem;
+    letter-spacing: 0.3em;
+    color: var(--accent);
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+  }
+
+  /* ═══════════════════════════════════════════
+     全体 3 段構成
+     1. コントロールバー（1行）
+     2. レジスタ ＋ メモリ（横並び）
+     3. ログ
+  ═══════════════════════════════════════════ */
+
+  .layout {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  /* ── 1. コントロールバー ── */
+  .ctrl-bar {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 8px 14px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .ctrl-bar .bar-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    color: var(--accent2);
+    margin-right: 4px;
+  }
+  .ctrl-bar .sep {
+    width: 1px;
+    height: 22px;
+    background: var(--border);
+    margin: 0 4px;
+  }
+  .status-items {
+    display: flex;
+    gap: 14px;
+    font-size: 0.65rem;
+    color: var(--text-dim);
+  }
+  .status-items .hi { color: var(--accent); font-weight: bold; }
+
+  /* ── 2. 中段：レジスタ左・メモリ右 ── */
+  .mid-row {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+
+  /* レジスタ列：幅は内容で決まる・縮まない */
+  .regs-col {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  /* メモリ列：残り幅を全部使う */
+  .mem-col {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  /* ── 3. ログ ── */
+  .log-bar {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  }
+  .log-bar .panel-title { padding: 6px 12px 4px; border-bottom: 1px solid var(--border); }
+  #log {
+    padding: 6px 10px;
+    font-size: 0.63rem;
+    height: 110px;
+    overflow-y: auto;
+    line-height: 1.65;
+  }
+  .log-info  { color: var(--text-dim); }
+  .log-ok    { color: var(--accent); }
+  .log-warn  { color: var(--warn); }
+  .log-error { color: var(--error); }
+
+  /* ── パネル共通 ── */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 8px 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  }
+  .panel-title {
+    font-size: 0.6rem;
+    letter-spacing: 0.22em;
+    color: var(--accent2);
+    margin-bottom: 7px;
+    border-bottom: 1px solid var(--dim);
+    padding-bottom: 3px;
+  }
+
+  /* ── ビット列（レジスタ用）── */
+  .reg-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+  .reg-label {
+    font-size: 0.68rem;
+    color: var(--text-dim);
+    width: 46px;
+    flex-shrink: 0;
+    text-align: right;
+  }
+  .bits { display: flex; gap: 2px; }
+  .bits .sep { width: 5px; flex-shrink: 0; }
+
+  .bit {
+    width: 18px;
+    height: 21px;
+    border: 1px solid var(--dim);
+    border-radius: 2px;
+    background: var(--bit0);
+    color: var(--text-dim);
+    font-size: 0.72rem;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.07s, border-color 0.07s, color 0.07s;
+    flex-shrink: 0;
+  }
+  .bit.on {
+    background: var(--bit1);
+    color: var(--bit1-fg);
+    border-color: var(--accent);
+    font-weight: bold;
+    box-shadow: inset 0 1px 2px rgba(0,119,204,0.15);
+  }
+  .bit:hover:not(.readonly)  { border-color: var(--accent2); }
+  .bit.readonly              { cursor: default; }
+
+  .reg-val {
+    font-size: 0.62rem;
+    color: var(--text-dim);
+    width: 34px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  /* ビット番号ヘッダー */
+  .bit-hdr {
+    display: flex;
+    gap: 2px;
+    margin-bottom: 2px;
+  }
+  .bit-hdr-spacer { width: 46px; flex-shrink: 0; margin-right: 6px; }
+  .bit-hdr span {
+    width: 18px;
+    font-size: 0.47rem;
+    color: var(--dim);
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .bit-hdr .sep { width: 5px; flex-shrink: 0; }
+
+  /* ── ボタン ── */
+  button {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    background: transparent;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    padding: 4px 11px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: background 0.1s;
+  }
+  button:hover  { background: rgba(0,119,204,0.09); }
+  button:active { background: rgba(0,119,204,0.2); }
+  button.b-step { border-color: var(--accent2); color: var(--accent2); }
+  button.b-step:hover { background: rgba(102,51,204,0.09); }
+  button.b-warn { border-color: var(--warn); color: var(--warn); }
+  button.b-warn:hover { background: rgba(221,85,0,0.09); }
+
+  /* ── メモリ ── */
+  .mem-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 14px;
+  }
+  .mem-col-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .mem-hdr {
+    display: flex;
+    gap: 2px;
+    margin-bottom: 2px;
+  }
+  .mem-hdr-spacer { width: 26px; flex-shrink: 0; margin-right: 4px; }
+  .mem-hdr span {
+    width: 15px;
+    font-size: 0.44rem;
+    color: var(--dim);
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .mem-hdr .sep { width: 4px; flex-shrink: 0; }
+
+  .mem-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .mem-addr {
+    font-size: 0.58rem;
+    color: var(--text-dim);
+    width: 26px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+  .mem-addr.active-pc { color: var(--warn); font-weight: bold; }
+
+  .mem-row .bit {
+    width: 15px;
+    height: 17px;
+    font-size: 0.6rem;
+  }
+  .mem-val {
+    font-size: 0.57rem;
+    color: var(--text-dim);
+    width: 54px;
+    flex-shrink: 0;
+    cursor: pointer;
+    border-radius: 2px;
+    padding: 1px 2px;
+  }
+  .mem-val:hover { background: #e8f0fa; color: var(--accent); }
+
+  /* ── ポップアップ ── */
+  #mem-popup {
+    display: none;
+    position: fixed;
+    z-index: 1000;
+    background: #fff;
+    border: 1px solid var(--accent);
+    border-radius: 5px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+    padding: 10px 12px;
+    min-width: 220px;
+  }
+  #mem-popup .pop-title {
+    font-size: 0.62rem;
+    color: var(--accent2);
+    letter-spacing: 0.15em;
+    margin-bottom: 7px;
+  }
+  #mem-popup input {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.75rem;
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 4px 7px;
+    letter-spacing: 0.1em;
+    color: var(--text);
+    background: #f8fafc;
+  }
+  #mem-popup input:focus { outline: none; border-color: var(--accent); background: #fff; }
+  #mem-popup input.pop-error { border-color: var(--error); background: #fff0f2; }
+  #mem-popup .pop-hint {
+    font-size: 0.55rem;
+    color: var(--text-dim);
+    margin-top: 4px;
+  }
+  #mem-popup .pop-hint.ok  { color: var(--accent); }
+  #mem-popup .pop-hint.err { color: var(--error); }
+</style>
+</head>
+<body>
+
+<h1>◈ EDUAC-II SIMULATOR ◈</h1>
+
+<!-- ポップアップ -->
+<div id="mem-popup">
+  <div class="pop-title" id="pop-title">MEM[00] 入力</div>
+  <input type="text" id="pop-input" placeholder="001000 000011" spellcheck="false" maxlength="15">
+  <div class="pop-hint" id="pop-hint">12ビット（スペース区切り可）を入力してEnter</div>
+</div>
+
+<div class="layout">
+
+  <!-- ① コントロールバー -->
+  <div class="ctrl-bar">
+    <span class="bar-label">CONTROL</span>
+    <button class="b-step" onclick="step()">STEP ▶</button>
+    <button class="b-step" onclick="run()">RUN ▶▶</button>
+    <button onclick="stopRun()">PAUSE ■</button>
+    <button class="b-warn" onclick="resetAll()">RESET</button>
+    <div class="sep"></div>
+    <div class="status-items">
+      <span>PC: <span class="hi" id="st-pc">0</span></span>
+      <span>ACC: <span class="hi" id="st-acc">0</span></span>
+      <span>INDEX: <span class="hi" id="st-idx">0</span></span>
+      <span>状態: <span class="hi" id="st-state">READY</span></span>
+    </div>
+  </div>
+
+  <!-- ② 中段：レジスタ左・メモリ右 -->
+  <div class="mid-row">
+
+    <!-- レジスタ列 -->
+    <div class="regs-col">
+
+      <!-- CPU REGISTERS -->
+      <div class="panel">
+        <div class="panel-title">CPU REGISTERS</div>
+        <div class="bit-hdr" id="reg-bit-hdr"></div>
+        <div class="reg-row"><span class="reg-label">PC</span>    <div class="bits" id="bits-PC"></div>    <span class="reg-val" id="val-PC">0</span></div>
+        <div class="reg-row"><span class="reg-label">IR</span>    <div class="bits" id="bits-IR"></div>    <span class="reg-val" id="val-IR">0</span></div>
+        <div class="reg-row"><span class="reg-label">ACC</span>   <div class="bits" id="bits-ACC"></div>   <span class="reg-val" id="val-ACC">0</span></div>
+        <div class="reg-row"><span class="reg-label">INDEX</span> <div class="bits" id="bits-INDEX"></div> <span class="reg-val" id="val-INDEX">0</span></div>
+        <div class="reg-row"><span class="reg-label">ADR</span>   <div class="bits" id="bits-ADR"></div>   <span class="reg-val" id="val-ADR">0</span></div>
+        <div class="reg-row"><span class="reg-label">DR</span>    <div class="bits" id="bits-DR"></div>    <span class="reg-val" id="val-DR">0</span></div>
+      </div>
+
+      <!-- I/O REGISTERS -->
+      <div class="panel">
+        <div class="panel-title">I/O REGISTERS</div>
+        <div class="bit-hdr" id="io-bit-hdr"></div>
+        <div class="reg-row">
+          <span class="reg-label" style="color:var(--accent2)">IN</span>
+          <div class="bits" id="bits-IN"></div>
+          <span class="reg-val" id="val-IN">0</span>
+        </div>
+        <div class="reg-row">
+          <span class="reg-label" style="color:var(--warn)">OUT</span>
+          <div class="bits" id="bits-OUT"></div>
+          <span class="reg-val" id="val-OUT">0</span>
+        </div>
+        <div style="font-size:0.57rem;color:var(--text-dim);margin-top:5px;line-height:1.6">
+          IN : READ時 → ACC下位6bit<br>
+          OUT: PRNT時 ← ACC下位6bit
+        </div>
+      </div>
+
+    </div><!-- /regs-col -->
+
+    <!-- メモリ列 -->
+    <div class="mem-col panel">
+      <div class="panel-title">MAIN MEMORY — 64 × 12bit &nbsp;（橙 = PC番地）</div>
+      <div class="mem-cols" id="mem-panel"></div>
+    </div>
+
+  </div><!-- /mid-row -->
+
+  <!-- ③ ログ -->
+  <div class="log-bar">
+    <div class="panel-title">LOG</div>
+    <div id="log"></div>
+  </div>
+
+</div><!-- /layout -->
+
+<script>
+// ────────────────────────────────────────────
+// 状態
+// ────────────────────────────────────────────
+const regs = { PC:0, IR:0, ACC:0, INDEX:0, ADR:0, DR:0 };
+const io   = { IN:0, OUT:0 };
+const mem  = new Array(64).fill(0);
+let stopped = false;
+let running = false;
+let runTimer = null;
+
+const MASK12 = 0xFFF;
+
+// 文字コード表（前3bit行、後3bit列）→ 文字
+const charTable = [
+  [null,'H','P','X','0','8','+',':'],
+  ['A','I','Q','Y','1','9','−',','],
+  ['B','J','R','Z','2',null,'*','SP'],
+  ['C','K','S',null,'3',null,'/','CR'],
+  ['D','L','T',null,'4',null,'=',null],
+  ['E','M','U',null,'5',null,'(',null],
+  ['F','N','V',null,'6',null,')',null],
+  ['G','O','W',null,'7',null,null,null],
+];
+
+function decodeChar(code6) {
+  const hi = (code6 >> 3) & 0x7;
+  const lo = code6 & 0x7;
+  const c = charTable[hi][lo];
+  return c;
+}
+
+// ────────────────────────────────────────────
+// ビットUI生成
+// ────────────────────────────────────────────
+function makeBitRow(containerId, readonly, onChangeCb, splitAt) {
+  const container = document.getElementById(containerId);
+  container.innerHTML = '';
+  const bits = [];
+  for (let i = 11; i >= 0; i--) {
+    if (splitAt && i === splitAt - 1) {
+      const sep = document.createElement('span');
+      sep.className = 'sep';
+      container.appendChild(sep);
+    }
+    const b = document.createElement('div');
+    b.className = 'bit' + (readonly ? ' readonly' : '');
+    b.textContent = '0';
+    b.dataset.bit = i;
+    if (!readonly) {
+      b.addEventListener('click', () => {
+        const cur = b.classList.contains('on') ? 1 : 0;
+        const next = 1 - cur;
+        b.classList.toggle('on', next === 1);
+        b.textContent = String(next);
+        if (onChangeCb) onChangeCb();
+      });
+    }
+    container.appendChild(b);
+    bits.push(b);
+  }
+  return bits; // bits[0]=bit11, bits[11]=bit0 (順番注意: i goes 11->0)
+}
+
+// 値→UIへ
+function setRegUI(name, value, bitEls) {
+  value = value & MASK12;
+  for (let i = 0; i < 12; i++) {
+    const bitIdx = 11 - i; // bitEls[0]がbit11
+    const v = (value >> bitIdx) & 1;
+    bitEls[i].classList.toggle('on', v === 1);
+    bitEls[i].textContent = String(v);
+  }
+  const valEl = document.getElementById('val-' + name);
+  if (valEl) valEl.textContent = value;
+}
+
+// UI→値
+function getRegFromUI(bitEls) {
+  let v = 0;
+  for (let i = 0; i < 12; i++) {
+    const bitIdx = 11 - i;
+    if (bitEls[i].classList.contains('on')) v |= (1 << bitIdx);
+  }
+  return v;
+}
+
+// レジスタビット要素マップ
+const bitEls = {};
+
+function buildBitHdr(elId) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  el.innerHTML = '';
+  // spacer to align with label
+  const sp = document.createElement('div');
+  sp.className = 'bit-hdr-spacer';
+  el.appendChild(sp);
+  for (let i = 11; i >= 0; i--) {
+    if (i === 5) {
+      const sep = document.createElement('span');
+      sep.className = 'sep';
+      el.appendChild(sep);
+    }
+    const s = document.createElement('span');
+    s.textContent = i;
+    el.appendChild(s);
+  }
+}
+function buildRegBitIdx() { buildBitHdr('reg-bit-hdr'); }
+function buildIOBitIdx()  { buildBitHdr('io-bit-hdr'); }
+
+function initRegs() {
+  buildRegBitIdx();
+  buildIOBitIdx();
+
+  const regNames = ['PC','IR','ACC','INDEX','ADR','DR'];
+  for (const name of regNames) {
+    bitEls[name] = makeBitRow('bits-'+name, false, () => {
+      regs[name] = getRegFromUI(bitEls[name]);
+      document.getElementById('val-'+name).textContent = regs[name];
+      updateStatus();
+      if (name === 'PC') highlightPC();
+    }, 6);
+  }
+
+  bitEls['IN'] = makeBitRow('bits-IN', false, () => {
+    io.IN = getRegFromUI(bitEls['IN']);
+    document.getElementById('val-IN').textContent = io.IN;
+  }, 6);
+
+  bitEls['OUT'] = makeBitRow('bits-OUT', true, null, 6);
+}
+
+// ────────────────────────────────────────────
+// メモリUI
+// ────────────────────────────────────────────
+const memBitEls = [];
+
+function buildMemPanel() {
+  const panel = document.getElementById('mem-panel');
+  panel.innerHTML = '';
+
+  const col0 = document.createElement('div');
+  col0.className = 'mem-col-inner';
+  const col1 = document.createElement('div');
+  col1.className = 'mem-col-inner';
+
+  function makeMemHeader() {
+    const hdr = document.createElement('div');
+    hdr.className = 'mem-hdr';
+    const sp = document.createElement('div');
+    sp.className = 'mem-hdr-spacer';
+    hdr.appendChild(sp);
+    for (let i = 11; i >= 0; i--) {
+      if (i === 5) {
+        const sep = document.createElement('span');
+        sep.className = 'sep';
+        hdr.appendChild(sep);
+      }
+      const s = document.createElement('span');
+      s.textContent = i;
+      hdr.appendChild(s);
+    }
+    const vl = document.createElement('span');
+    vl.style.width = '54px';
+    vl.style.fontSize = '0.44rem';
+    vl.style.color = 'var(--dim)';
+    vl.style.marginLeft = '4px';
+    vl.textContent = 'oct   dec';
+    hdr.appendChild(vl);
+    return hdr;
+  }
+  col0.appendChild(makeMemHeader());
+  col1.appendChild(makeMemHeader());
+
+  for (let addr = 0; addr < 64; addr++) {
+    const row = document.createElement('div');
+    row.className = 'mem-row';
+    row.id = 'mem-row-' + addr;
+
+    const addrEl = document.createElement('span');
+    addrEl.className = 'mem-addr';
+    addrEl.id = 'mem-addr-' + addr;
+    addrEl.textContent = addr.toString().padStart(2,'0');
+    row.appendChild(addrEl);
+
+    const bitsDiv = document.createElement('div');
+    bitsDiv.className = 'bits';
+    const bits = [];
+    for (let i = 11; i >= 0; i--) {
+      if (i === 5) {
+        const sep = document.createElement('span');
+        sep.className = 'sep';
+        sep.style.width = '4px';
+        bitsDiv.appendChild(sep);
+      }
+      const b = document.createElement('div');
+      b.className = 'bit';
+      b.textContent = '0';
+      b.addEventListener('click', () => {
+        const next = b.classList.contains('on') ? 0 : 1;
+        b.classList.toggle('on', next === 1);
+        b.textContent = String(next);
+        mem[addr] = getMemFromUI(addr);
+        updateMemVal(addr);
+      });
+      bitsDiv.appendChild(b);
+      bits.push(b);
+    }
+    memBitEls[addr] = bits;
+    row.appendChild(bitsDiv);
+
+    const valEl = document.createElement('span');
+    valEl.className = 'mem-val';
+    valEl.id = 'mem-val-' + addr;
+    valEl.textContent = '0000  0';
+    valEl.title = 'クリックして入力';
+    valEl.addEventListener('click', (e) => openMemPopup(addr, e));
+    row.appendChild(valEl);
+
+    if (addr < 32) col0.appendChild(row);
+    else           col1.appendChild(row);
+  }
+
+  panel.appendChild(col0);
+  panel.appendChild(col1);
+}
+
+function getMemFromUI(addr) {
+  const bits = memBitEls[addr];
+  let v = 0;
+  for (let i = 0; i < 12; i++) {
+    const bitIdx = 11 - i;
+    if (bits[i].classList.contains('on')) v |= (1 << bitIdx);
+  }
+  return v;
+}
+
+function setMemUI(addr, value) {
+  value = value & MASK12;
+  mem[addr] = value;
+  const bits = memBitEls[addr];
+  for (let i = 0; i < 12; i++) {
+    const bitIdx = 11 - i;
+    const v = (value >> bitIdx) & 1;
+    bits[i].classList.toggle('on', v === 1);
+    bits[i].textContent = String(v);
+  }
+  updateMemVal(addr);
+}
+
+function updateMemVal(addr) {
+  const v = mem[addr];
+  const oct = v.toString(8).padStart(4,'0');
+  const dec = v.toString(10).padStart(4,' ');
+  const el = document.getElementById('mem-val-' + addr);
+  if (el) el.textContent = oct + ' ' + dec.trim();
+}
+
+// ────────────────────────────────────────────
+// メモリ入力ポップアップ
+// ────────────────────────────────────────────
+let popAddr = -1;
+
+function openMemPopup(addr, e) {
+  popAddr = addr;
+  const popup = document.getElementById('mem-popup');
+  const inp   = document.getElementById('pop-input');
+  const hint  = document.getElementById('pop-hint');
+  document.getElementById('pop-title').textContent = 'MEM[' + addr.toString().padStart(2,'0') + '] 入力';
+  // 現在値をビット列で表示
+  const v  = mem[addr];
+  const hi = ((v >> 6) & 0x3F).toString(2).padStart(6,'0');
+  const lo = (v & 0x3F).toString(2).padStart(6,'0');
+  inp.value = hi + ' ' + lo;
+  inp.classList.remove('pop-error');
+  hint.textContent = '12ビット（スペース区切り可）を入力してEnter';
+  hint.className = 'pop-hint';
+  // 位置決め（クリック位置の近く、画面外にはみ出さない）
+  popup.style.display = 'block';
+  const pw = popup.offsetWidth, ph = popup.offsetHeight;
+  let x = e.clientX + 8, y = e.clientY + 8;
+  if (x + pw > window.innerWidth  - 8) x = e.clientX - pw - 8;
+  if (y + ph > window.innerHeight - 8) y = e.clientY - ph - 8;
+  popup.style.left = x + 'px';
+  popup.style.top  = y + 'px';
+  inp.focus();
+  inp.select();
+}
+
+function closeMemPopup() {
+  document.getElementById('mem-popup').style.display = 'none';
+  popAddr = -1;
+}
+
+document.addEventListener('keydown', (e) => {
+  const popup = document.getElementById('mem-popup');
+  if (popup.style.display === 'none') return;
+  if (e.key === 'Escape') { closeMemPopup(); return; }
+  if (e.key === 'Enter') {
+    const inp = document.getElementById('pop-input');
+    const raw = inp.value.replace(/[\s\-_]/g, '');
+    if (raw.length !== 12 || !/^[01]+$/.test(raw)) {
+      inp.classList.add('pop-error');
+      const hint = document.getElementById('pop-hint');
+      hint.textContent = '⚠ 0と1のみ12文字で入力してください';
+      hint.className = 'pop-hint err';
+      return;
+    }
+    setMemUI(popAddr, parseInt(raw, 2));
+    const hint = document.getElementById('pop-hint');
+    hint.textContent = '✓ 書き込みました';
+    hint.className = 'pop-hint ok';
+    // 少し待って次の番地へ
+    const next = (popAddr + 1) & 0x3F;
+    setTimeout(() => openMemPopup(next,
+      { clientX: parseInt(document.getElementById('mem-popup').style.left),
+        clientY: parseInt(document.getElementById('mem-popup').style.top) - 8 }), 400);
+  }
+});
+
+// ポップアップ外クリックで閉じる
+document.addEventListener('click', (e) => {
+  const popup = document.getElementById('mem-popup');
+  if (popup.style.display === 'none') return;
+  if (!popup.contains(e.target) && !e.target.classList.contains('mem-val')) {
+    closeMemPopup();
+  }
+});
+
+// ────────────────────────────────────────────
+// 全UI更新
+// ────────────────────────────────────────────
+function refreshAll() {
+  for (const name of ['PC','IR','ACC','INDEX','ADR','DR']) {
+    setRegUI(name, regs[name], bitEls[name]);
+  }
+  setRegUI('IN', io.IN, bitEls['IN']);
+  setRegUI('OUT', io.OUT, bitEls['OUT']);
+  document.getElementById('val-OUT').textContent = io.OUT;
+  for (let i = 0; i < 64; i++) updateMemVal(i);
+  updateStatus();
+  highlightPC();
+}
+
+function updateStatus() {
+  document.getElementById('st-pc').textContent = regs.PC;
+  document.getElementById('st-acc').textContent = signed12(regs.ACC);
+  document.getElementById('st-idx').textContent = regs.INDEX;
+}
+
+function highlightPC() {
+  for (let i = 0; i < 64; i++) {
+    const el = document.getElementById('mem-addr-' + i);
+    if (el) {
+      el.classList.remove('active-pc','active-ir');
+      if (i === regs.PC) el.classList.add('active-pc');
+    }
+  }
+}
+
+// ────────────────────────────────────────────
+// 符号付き12ビット
+// ────────────────────────────────────────────
+function signed12(v) {
+  v = v & MASK12;
+  return v >= 2048 ? v - 4096 : v;
+}
+
+function signed6(v) {
+  v = v & 0x3F;
+  return v >= 32 ? v - 64 : v;
+}
+
+// ────────────────────────────────────────────
+// ログ
+// ────────────────────────────────────────────
+function log(msg, cls='log-info') {
+  const el = document.getElementById('log');
+  const line = document.createElement('div');
+  line.className = cls;
+  line.textContent = msg;
+  el.appendChild(line);
+  el.scrollTop = el.scrollHeight;
+}
+
+// ────────────────────────────────────────────
+// 命令実行
+// ────────────────────────────────────────────
+function step() {
+  if (stopped) { log('▪ STOPPED。RESETしてください。','log-warn'); return; }
+
+  const pc = regs.PC & 0x3F;
+
+  // フェッチ
+  regs.IR = mem[pc] & MASK12;
+  regs.ADR = pc;
+  regs.DR = regs.IR;
+
+  // PC+1
+  regs.PC = (pc + 1) & 0x3F;
+
+  const instr = regs.IR;
+  const opPart = instr & 0x3F;         // 下位6bit
+  const cmdPart = (instr >> 6) & 0x3F; // 上位6bit
+  const cmdKind = (cmdPart >> 3) & 0x7; // 上位3bit（命令種別）
+  const bit9 = (cmdPart >> 2) & 1;     // bit9（種類A/B）
+  const subField = cmdPart & 0x3;       // 下位2bit（アドレス形式 or 命令細則）
+
+  log(`[PC=${pc.toString().padStart(2)} IR=${instr.toString(8).padStart(4,'0')}o] cmd=${cmdPart.toString(2).padStart(6,'0')} op=${opPart.toString(2).padStart(6,'0')}`);
+
+  // 実効アドレス計算（種類A用）
+  function effectiveAddr() {
+    const mode = subField;
+    switch(mode) {
+      case 0: return opPart; // 直接
+      case 1: { // 相対（PC相対、基点はPC+1済みの値）
+        return (regs.PC + signed6(opPart)) & 0x3F;
+      }
+      case 2: return (opPart + regs.INDEX) & 0x3F; // インデキシング
+      case 3: return mem[opPart] & 0x3F; // 間接
+    }
+  }
+
+  function memRead(addr) {
+    addr = addr & 0x3F;
+    regs.ADR = addr;
+    regs.DR = mem[addr];
+    return regs.DR;
+  }
+  function memWrite(addr, val) {
+    addr = addr & 0x3F;
+    val = val & MASK12;
+    regs.ADR = addr;
+    regs.DR = val;
+    mem[addr] = val;
+    setMemUI(addr, val);
+  }
+
+  if (bit9 === 0) {
+    // 種類A命令
+    const ea = effectiveAddr();
+    switch(cmdKind) {
+      case 1: { // L: Load
+        const v = memRead(ea);
+        regs.ACC = v;
+        log(` L  mem[${ea}]=${v} → ACC`, 'log-ok');
+        break;
+      }
+      case 2: { // ST: Store
+        if (cmdPart === 0b010000) {
+          memWrite(ea, regs.ACC);
+          log(` ST ACC=${regs.ACC} → mem[${ea}]`, 'log-ok');
+        } else if (cmdPart === 0b010100) { // JZ
+          if (signed12(regs.ACC) === 0) { regs.PC = ea; log(` JZ 条件成立 → PC=${ea}`, 'log-ok'); }
+          else log(` JZ 条件不成立`, 'log-info');
+        } else if (cmdPart === 0b010101) { // JP
+          if (signed12(regs.ACC) > 0) { regs.PC = ea; log(` JP 条件成立 → PC=${ea}`, 'log-ok'); }
+          else log(` JP 条件不成立`, 'log-info');
+        } else if (cmdPart === 0b010110) { // JM
+          if (signed12(regs.ACC) < 0) { regs.PC = ea; log(` JM 条件成立 → PC=${ea}`, 'log-ok'); }
+          else log(` JM 条件不成立`, 'log-info');
+        } else if (cmdPart === 0b010111) { // JL
+          memWrite(ea, regs.PC);
+          regs.PC = (ea + 1) & 0x3F;
+          log(` JL PC=${regs.PC - 1} → mem[${ea}], PC=${regs.PC}`, 'log-ok');
+        } else {
+          log(` ST (unknown sub)`, 'log-warn');
+        }
+        break;
+      }
+      case 3: { // J / JZX
+        if (cmdPart === 0b011000) {
+          regs.PC = ea;
+          log(` J → PC=${ea}`, 'log-ok');
+        } else if (cmdPart === 0b011100) { // JZX
+          if (regs.INDEX === 0) { regs.PC = ea; log(` JZX 条件成立 → PC=${ea}`, 'log-ok'); }
+          else log(` JZX 条件不成立`, 'log-info');
+        } else {
+          log(` J系 (unknown sub)`, 'log-warn');
+        }
+        break;
+      }
+      case 4: { // A: Add
+        regs.ACC = (regs.ACC + memRead(ea)) & MASK12;
+        log(` A  ACC=${regs.ACC}`, 'log-ok');
+        break;
+      }
+      case 5: { // S: Subtract
+        regs.ACC = (regs.ACC - memRead(ea)) & MASK12;
+        log(` S  ACC=${signed12(regs.ACC)}`, 'log-ok');
+        break;
+      }
+      case 6: { // M: Multiply
+        const r = (signed12(regs.ACC) * signed12(memRead(ea)));
+        regs.ACC = r & MASK12;
+        log(` M  ACC=${signed12(regs.ACC)} (overflow無視)`, 'log-ok');
+        break;
+      }
+      case 7: { // D: Divide
+        const dv = signed12(memRead(ea));
+        if (dv === 0) { log(' D  ゼロ除算！', 'log-error'); break; }
+        regs.ACC = (Math.trunc(signed12(regs.ACC) / dv)) & MASK12;
+        log(` D  ACC=${signed12(regs.ACC)}`, 'log-ok');
+        break;
+      }
+      default:
+        log(` 未知の命令 cmdKind=${cmdKind}`, 'log-error');
+    }
+  } else {
+    // 種類B命令
+    const N = opPart; // Nオペランド（6bit）
+    const fullCmd = cmdPart;
+    switch(fullCmd) {
+      case 0b001100: { // AND
+        regs.ACC = (regs.ACC & mem[effectiveAddr()]) & MASK12;
+        log(` AND ACC=${regs.ACC}`, 'log-ok'); break;
+      }
+      case 0b001101: { // OR
+        regs.ACC = (regs.ACC | mem[effectiveAddr()]) & MASK12;
+        log(` OR  ACC=${regs.ACC}`, 'log-ok'); break;
+      }
+      case 0b001110: { // EOR
+        regs.ACC = (regs.ACC ^ mem[effectiveAddr()]) & MASK12;
+        log(` EOR ACC=${regs.ACC}`, 'log-ok'); break;
+      }
+      case 0b011101: { // SETX
+        regs.INDEX = N & MASK12;
+        log(` SETX INDEX=${regs.INDEX}`, 'log-ok'); break;
+      }
+      case 0b011110: { // AX
+        regs.INDEX = (regs.INDEX + N) & MASK12;
+        log(` AX  INDEX=${regs.INDEX}`, 'log-ok'); break;
+      }
+      case 0b100101: { // SL
+        regs.ACC = (regs.ACC << N) & MASK12;
+        log(` SL  ACC=${regs.ACC.toString(2).padStart(12,'0')}`, 'log-ok'); break;
+      }
+      case 0b100110: { // SR
+        regs.ACC = (regs.ACC >>> N) & MASK12;
+        log(` SR  ACC=${regs.ACC.toString(2).padStart(12,'0')}`, 'log-ok'); break;
+      }
+      case 0b101101: { // READ
+        const v = io.IN & 0x3F;
+        regs.ACC = (regs.ACC & 0xFC0) | v;
+        log(` READ IN[5:0]=${v} → ACC[5:0]`, 'log-ok'); break;
+      }
+      case 0b101110: { // PRNT
+        const code6 = regs.ACC & 0x3F;
+        io.OUT = regs.ACC & MASK12;
+        setRegUI('OUT', io.OUT, bitEls['OUT']);
+        document.getElementById('val-OUT').textContent = io.OUT;
+        const ch = decodeChar(code6);
+        if (ch === null) {
+          log(` PRNT 未定義文字コード 0x${code6.toString(16).padStart(2,'0')}`, 'log-error');
+        } else {
+          log(` PRNT '${ch}' (code=${code6})`, 'log-ok');
+        }
+        break;
+      }
+      case 0b110100: { // STOP
+        stopped = true;
+        running = false;
+        if (runTimer) clearTimeout(runTimer);
+        document.getElementById('st-state').textContent = 'STOPPED';
+        document.getElementById('st-state').style.color = 'var(--warn)';
+        log(' STOP — 停止', 'log-warn');
+        break;
+      }
+      default:
+        log(` 未知の命令 fullCmd=${fullCmd.toString(2).padStart(6,'0')}`, 'log-error');
+    }
+  }
+
+  // UI更新
+  setRegUI('PC', regs.PC, bitEls['PC']);
+  setRegUI('IR', regs.IR, bitEls['IR']);
+  setRegUI('ACC', regs.ACC, bitEls['ACC']);
+  setRegUI('INDEX', regs.INDEX, bitEls['INDEX']);
+  setRegUI('ADR', regs.ADR, bitEls['ADR']);
+  setRegUI('DR', regs.DR, bitEls['DR']);
+  updateStatus();
+  highlightPC();
+}
+
+function run() {
+  if (stopped) { log('STOPPED。RESETしてください。','log-warn'); return; }
+  running = true;
+  document.getElementById('st-state').textContent = 'RUNNING';
+  document.getElementById('st-state').style.color = 'var(--accent)';
+  function tick() {
+    if (!running || stopped) return;
+    step();
+    if (!stopped) runTimer = setTimeout(tick, 80);
+  }
+  tick();
+}
+
+function stopRun() {
+  running = false;
+  if (runTimer) clearTimeout(runTimer);
+  document.getElementById('st-state').textContent = 'PAUSED';
+  document.getElementById('st-state').style.color = 'var(--accent2)';
+  log('— 実行停止（PAUSE）', 'log-warn');
+}
+
+function resetAll() {
+  stopped = false;
+  running = false;
+  if (runTimer) clearTimeout(runTimer);
+  for (const k of Object.keys(regs)) regs[k] = 0;
+  io.IN = 0; io.OUT = 0;
+  for (let i = 0; i < 64; i++) mem[i] = 0;
+  document.getElementById('log').innerHTML = '';
+  document.getElementById('st-state').textContent = 'READY';
+  document.getElementById('st-state').style.color = 'var(--accent)';
+  refreshAll();
+  log('RESET完了', 'log-ok');
+}
+
+// ────────────────────────────────────────────
+// 初期化
+// ────────────────────────────────────────────
+initRegs();
+buildMemPanel();
+refreshAll();
+log('EDUAC-II シミュレータ 起動', 'log-ok');
+log('各ビットをクリックで 0/1 切替。PC番地は橙色で表示。', 'log-info');
+
+</script>
+</body>
+</html>
